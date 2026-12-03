@@ -95,6 +95,35 @@ function Test-SiteReachable {
     }
 }
 
+function Test-InternetUp {
+    # Added 2026-12-03, real incident: at 00:32 the office internet line
+    # dropped for about 6 minutes. Test-SiteReachable goes out through the
+    # public internet (DNS -> public IP -> router -> this PC), so it failed
+    # too, and the watchdog restarted Docker Desktop three times for
+    # nothing - Docker was healthy the whole time and the site came back
+    # on its own when the line did (Uptime Robot: down 00:33, up 00:38).
+    # Restarting Docker can't fix a dead internet line, so check that
+    # first. Two well-known public addresses, so one of them being down
+    # doesn't count as "no internet".
+    foreach ($target in @("1.1.1.1", "8.8.8.8")) {
+        $ok = Test-NetConnection -ComputerName $target -Port 443 -InformationLevel Quiet -WarningAction SilentlyContinue
+        if ($ok) { return $true }
+    }
+    return $false
+}
+
+function Test-SiteLocal {
+    # The site straight from this PC's own port 443, without the internet
+    # or the router: curl's --resolve points www.broffice.bg at 127.0.0.1
+    # but keeps the real hostname, so Caddy serves its real certificate.
+    # Only logged for diagnosis - it tells "Docker/Caddy is broken" apart
+    # from "the line or the router is broken".
+    $code = & curl.exe -s -o NUL -w "%{http_code}" --max-time 10 --resolve "www.broffice.bg:443:127.0.0.1" "https://www.broffice.bg/"
+    return $code -eq "200"
+}
+
+$InternetDownFlag = Join-Path (Split-Path $LogFile) "watchdog-internet-down.flag"
+
 function Restart-DockerDesktopFully {
     # Shared by both failure paths below: the engine being down from the
     # start, and the engine looking fine but the site still not being
@@ -168,6 +197,16 @@ if (Set-DockerWindowMinimized) {
     Write-Log "Docker Desktop window was open - minimized it."
 }
 
+# A GitHub Actions job is running on this PC (Runner.Worker only exists
+# while a job runs) - usually a deploy, which rebuilds and recreates the
+# containers itself. Running `docker compose up -d` or restarting things
+# at the same time is what produced the "'docker compose up -d' failed
+# (exit 1)" lines in this log (e.g. 2026-11-16 11:39, the same minute the
+# runner started a deploy). Check again next minute instead.
+if (Get-Process -Name "Runner.Worker" -ErrorAction SilentlyContinue) {
+    exit 0
+}
+
 docker info 1> $null
 if ($LASTEXITCODE -ne 0) {
     Write-Log "Docker engine is not responding - checking if Docker Desktop is running."
@@ -194,8 +233,27 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (Test-SiteReachable) {
+    if (Test-Path $InternetDownFlag) {
+        $since = (Get-Item $InternetDownFlag).LastWriteTime
+        Remove-Item $InternetDownFlag -ErrorAction SilentlyContinue
+        Write-Log "Office internet is back (was down since $($since.ToString('yyyy-MM-dd HH:mm:ss'))) - site reachable again, nothing was restarted."
+    }
     exit 0
 }
+
+if (-not (Test-InternetUp)) {
+    # Logged once when it starts and once when it ends (above), not every
+    # minute while the line is down.
+    if (-not (Test-Path $InternetDownFlag)) {
+        New-Item -ItemType File -Path $InternetDownFlag -Force | Out-Null
+        $local = if (Test-SiteLocal) { "site is fine locally" } else { "site does NOT answer locally either" }
+        Write-Log "Office internet is down (no route to 1.1.1.1 or 8.8.8.8) - $local. Not restarting Docker: it can't fix the line. Check the router / Vivacom line."
+    }
+    exit 0
+}
+
+$localState = if (Test-SiteLocal) { "answers locally on this PC" } else { "does not answer locally either" }
+Write-Log "Internet is up but the public site isn't reachable (it $localState)."
 
 Write-Log "Docker and containers look healthy, but the site itself isn't responding locally - likely a stuck WSL2 network relay, not an engine problem. Restarting the frontend container."
 docker compose -f docker-compose.prod.yml restart frontend
