@@ -4579,3 +4579,129 @@ def test_brand_promotion_limited_to_a_category_and_its_subcategories(
         for p in api_client.get("/api/v1/products/?on_promotion=1").data["results"]
     }
     assert on_promo == {"bic-pen", "bic-gel"}
+
+
+def _png_upload(name="banner.png", size=(800, 450)):
+    import io
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGB", size, (200, 30, 40)).save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+
+@pytest.mark.django_db
+def test_christmas_banner_is_migrated_in_as_the_active_hero_banner(api_client):
+    data = api_client.get("/api/v1/hero-banner/").json()["banner"]
+    assert data["image_path"] == "hero-banners/christmas-banner.jpg"
+    assert (data["width"], data["height"]) == (1672, 941)
+    assert [s["url"] for s in data["hotspots"]] == [
+        "/promotions",
+        "/promotions",
+        "/contact",
+        "/contact",
+    ]
+
+
+@pytest.mark.django_db
+def test_admin_uploads_activates_and_deletes_hero_banner(
+    api_client, admin_user, settings
+):
+    import os
+
+    from banners.models import HeroBanner
+
+    api_client.force_authenticate(user=admin_user)
+    created = api_client.post(
+        "/api/v1/admin/hero-banners/",
+        {"image": _png_upload(), "title": "Пролет"},
+        format="multipart",
+    )
+    assert created.status_code == 201, created.data
+    banner = created.data
+    assert (banner["width"], banner["height"]) == (800, 450)
+    assert banner["is_active"] is False
+    stored = os.path.join(settings.MEDIA_ROOT, banner["image_path"])
+    assert os.path.exists(stored)
+
+    updated = api_client.patch(
+        f"/api/v1/admin/hero-banners/{banner['id']}/",
+        {
+            "is_active": True,
+            "hotspots": [
+                {
+                    "left": 5,
+                    "top": 60,
+                    "width": 30,
+                    "height": 12,
+                    "url": "/promotions",
+                    "label": "Към промоциите",
+                }
+            ],
+        },
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    # Only one is shown: the migrated Christmas banner is switched off.
+    active_ids = HeroBanner.objects.filter(is_active=True).values_list("id", flat=True)
+    assert [str(i) for i in active_ids] == [str(updated.data["id"])]
+    api_client.force_authenticate(user=None)
+    public = api_client.get("/api/v1/hero-banner/").json()["banner"]
+    assert public["title"] == "Пролет"
+    assert public["hotspots"][0]["url"] == "/promotions"
+
+    api_client.force_authenticate(user=admin_user)
+    assert (
+        api_client.delete(f"/api/v1/admin/hero-banners/{banner['id']}/").status_code
+        == 204
+    )
+    assert not os.path.exists(stored)
+    api_client.force_authenticate(user=None)
+    # None active any more -> the storefront falls back to its default hero.
+    assert api_client.get("/api/v1/hero-banner/").json() == {"banner": None}
+
+
+@pytest.mark.django_db
+def test_hero_banner_upload_and_hotspots_are_validated(api_client, admin_user):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    api_client.force_authenticate(user=admin_user)
+    not_image = api_client.post(
+        "/api/v1/admin/hero-banners/",
+        {"image": SimpleUploadedFile("x.jpg", b"not an image", "image/jpeg")},
+        format="multipart",
+    )
+    assert not_image.status_code == 400
+
+    banner_id = api_client.post(
+        "/api/v1/admin/hero-banners/", {"image": _png_upload()}, format="multipart"
+    ).data["id"]
+    url = f"/api/v1/admin/hero-banners/{banner_id}/"
+    spot = {"left": 5, "top": 5, "width": 20, "height": 10, "label": "Купи"}
+    for bad in (
+        {**spot, "url": "javascript:alert(1)"},
+        {**spot, "url": "//evil.example"},
+        {**spot, "url": "/promotions", "left": 90, "width": 20},
+        {**spot, "url": "/promotions", "label": ""},
+    ):
+        resp = api_client.patch(url, {"hotspots": [bad]}, format="json")
+        assert resp.status_code == 400, bad
+    ok = api_client.patch(
+        url, {"hotspots": [{**spot, "url": "https://example.com/x"}]}, format="json"
+    )
+    assert ok.status_code == 200
+
+
+@pytest.mark.django_db
+def test_hero_banner_admin_endpoints_need_admin(api_client):
+    customer = User.objects.create_user(username="plain", password="pass12345")
+    api_client.force_authenticate(user=customer)
+    assert api_client.get("/api/v1/admin/hero-banners/").status_code == 403
+    assert (
+        api_client.post(
+            "/api/v1/admin/hero-banners/", {"image": _png_upload()}, format="multipart"
+        ).status_code
+        == 403
+    )

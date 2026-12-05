@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useBrands } from '../../api/brands'
+import { useActiveHeroBanner } from '../../api/heroBanners'
 import { useProducts } from '../../api/products'
 import type { ProductListItem } from '../../api/types'
 import { useAuth } from '../../context/AuthContext'
@@ -7,7 +8,7 @@ import { useTheme } from '../../context/ThemeContext'
 import { Aurora } from '../bold/Aurora'
 import { Reveal } from '../bold/motion'
 import { ProductCard } from '../product/ProductCard'
-import { ChristmasBanner } from './ChristmasBanner'
+import { HeroBanner } from './HeroBanner'
 import { QuickOrderTable } from './QuickOrderTable'
 
 /** Top of the home page in the "BRoffice Bold" design: an aurora hero
@@ -28,14 +29,22 @@ export function BoldHomeIntro() {
 
 function Hero() {
   const { user } = useAuth()
-  const { isEnabled, preset } = useTheme()
+  const { isEnabled } = useTheme()
   const quickOrder = isEnabled('quick_order')
+  // A banner switched on in the admin ("Банери") replaces the default hero.
+  const { data: banner, isLoading: bannerLoading } = useActiveHeroBanner()
+  const span = quickOrder ? 'lg:col-span-7' : 'lg:col-span-12'
   return (
     <section className="grid gap-5 lg:grid-cols-12">
-      {preset === 'bold_christmas' ? (
-        <ChristmasBanner
-          className={`self-center ${quickOrder ? 'lg:col-span-7' : 'lg:col-span-12'}`}
+      {bannerLoading ? (
+        // Placeholder of the banner's shape, so the default hero doesn't
+        // flash before the banner arrives.
+        <div
+          aria-hidden="true"
+          className={`aspect-[16/9] self-center rounded-[32px] bg-slate-100 ${span}`}
         />
+      ) : banner ? (
+        <HeroBanner banner={banner} className={`self-center ${span}`} />
       ) : (
         <div
           className={`relative isolate flex min-h-[520px] flex-col justify-between gap-10 overflow-hidden rounded-[32px] bg-[image:var(--bold-hero-bg)] p-7 text-[var(--bold-hero-text)] sm:p-10 ${

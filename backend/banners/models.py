@@ -27,3 +27,31 @@ class Banner(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"Banner for {self.promotion_id}"
+
+
+class HeroBanner(TimeStampedModel):
+    """A banner image the owner uploads in the admin ("Банери") to show at
+    the top of the home page instead of the default hero, in the Bold
+    designs. Only one is shown at a time (`is_active`); with none active
+    the default hero comes back. Unrelated to `Banner` above, which is
+    generated automatically from promotions.
+
+    The banner's buttons are part of the picture, so `hotspots` lists the
+    clickable areas over them, in percent of the image so they stay in
+    place at any size: [{"left", "top", "width", "height"} (0-100),
+    "url" (a site path like "/promotions" or a full https:// link),
+    "label" (what the button says, for screen readers)].
+    """
+
+    title = models.CharField(max_length=255, blank=True, default="")
+    image_path = models.CharField(max_length=1024)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    hotspots = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return self.title or self.image_path

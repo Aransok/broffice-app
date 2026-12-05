@@ -9,6 +9,7 @@ from rest_framework import serializers
 
 from accounts.models import Address
 from activity.models import ProductView
+from banners.models import HeroBanner
 from brands.models import Brand
 from categories.models import Category
 from coupons.models import Coupon
@@ -971,6 +972,80 @@ class OrderNotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderNotification
         fields = ("id", "order", "is_read", "message", "created_at")
+
+
+HOTSPOT_LIMIT = 20
+
+
+class HeroBannerSerializer(serializers.ModelSerializer):
+    """Home-page hero banner. The image itself is uploaded separately (see
+    AdminHeroBannerViewSet.create); title, hotspots and is_active are
+    editable here."""
+
+    class Meta:
+        model = HeroBanner
+        fields = (
+            "id",
+            "title",
+            "image_path",
+            "width",
+            "height",
+            "hotspots",
+            "is_active",
+            "created_at",
+        )
+        read_only_fields = ("image_path", "width", "height", "created_at")
+
+    def validate_hotspots(self, value):
+        """Each clickable area: left/top/width/height in percent of the image
+        (inside 0-100), a link that is a site path ("/promotions") or a full
+        http(s) URL, and a short label. Anything else is refused rather than
+        stored, since the storefront renders these as real links."""
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Трябва да е списък.")
+        if len(value) > HOTSPOT_LIMIT:
+            raise serializers.ValidationError(
+                f"Най-много {HOTSPOT_LIMIT} бутона на банер."
+            )
+        cleaned = []
+        for index, spot in enumerate(value, start=1):
+            if not isinstance(spot, dict):
+                raise serializers.ValidationError(f"Бутон {index}: невалиден.")
+            try:
+                box = {
+                    key: round(float(spot.get(key)), 2)
+                    for key in ("left", "top", "width", "height")
+                }
+            except (TypeError, ValueError):
+                raise serializers.ValidationError(
+                    f"Бутон {index}: невалидни размери."
+                ) from None
+            if (
+                box["left"] < 0
+                or box["top"] < 0
+                or box["width"] <= 0
+                or box["height"] <= 0
+                or box["left"] + box["width"] > 100.01
+                or box["top"] + box["height"] > 100.01
+            ):
+                raise serializers.ValidationError(
+                    f"Бутон {index}: излиза извън картинката."
+                )
+            url = str(spot.get("url") or "").strip()
+            if not (
+                (url.startswith("/") and not url.startswith("//"))
+                or url.startswith(("https://", "http://"))
+            ):
+                raise serializers.ValidationError(
+                    f"Бутон {index}: връзката трябва да започва с / или https://"
+                )
+            label = str(spot.get("label") or "").strip()[:120]
+            if not label:
+                raise serializers.ValidationError(
+                    f"Бутон {index}: напишете какво пише на бутона."
+                )
+            cleaned.append({**box, "url": url[:500], "label": label})
+        return cleaned
 
 
 class PromotionSerializer(serializers.ModelSerializer):

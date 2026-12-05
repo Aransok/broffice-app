@@ -1,3 +1,4 @@
+import uuid
 from decimal import Decimal, InvalidOperation
 from html import escape
 
@@ -7,15 +8,17 @@ from django.contrib.auth import authenticate, login, logout, update_session_auth
 from django.contrib.auth.models import User
 from django.core.files.storage import default_storage
 from django.core.mail import EmailMultiAlternatives
+from django.db import transaction
 from django.db.models import Case, Count, F, IntegerField, Max, Q, Sum, Value, When
 from django.http import HttpResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.http import content_disposition_header
+from PIL import Image as PILImage
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -28,6 +31,7 @@ from activity.services import (
     get_similar_products,
     track_product_view,
 )
+from banners.models import HeroBanner
 from brands.models import Brand
 from carts.models import CartItem
 from carts.services import (
@@ -111,6 +115,7 @@ from .serializers import (
     ContactMessageSerializer,
     CouponSerializer,
     FavoriteSerializer,
+    HeroBannerSerializer,
     MenuSerializer,
     OrderCreateSerializer,
     OrderNotificationSerializer,
@@ -2191,3 +2196,95 @@ class BackupRestoreStatusView(APIView):
         from backups.services import get_restore_status
 
         return Response(get_restore_status())
+
+
+HERO_BANNER_MAX_BYTES = 10 * 1024 * 1024
+HERO_BANNER_FORMATS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
+
+
+class HeroBannerView(APIView):
+    """{"banner": ...} - the home-page hero banner currently switched on in
+    the admin, or null when none is (the storefront then shows its default
+    hero)."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        banner = HeroBanner.objects.filter(is_active=True).first()
+        # Always an object, so "none active" is an explicit null rather than
+        # an empty body.
+        return Response(
+            {"banner": HeroBannerSerializer(banner).data if banner else None}
+        )
+
+
+class AdminHeroBannerViewSet(viewsets.ModelViewSet):
+    """Admin "Банери": upload a banner image (multipart `image`, optional
+    `title`), then mark its buttons (`hotspots`) and switch it on. Switching
+    one on switches every other one off - only one is shown at a time."""
+
+    permission_classes = [IsAdminPortalUser]
+    queryset = HeroBanner.objects.all()
+    serializer_class = HeroBannerSerializer
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def create(self, request, *args, **kwargs):
+        uploaded = request.FILES.get("image")
+        if uploaded is None:
+            return Response(
+                {"detail": "Изберете картинка."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        if uploaded.size > HERO_BANNER_MAX_BYTES:
+            return Response(
+                {"detail": "Картинката е по-голяма от 10 MB."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # Check it really is an image (not just named like one) and read its
+        # size - the storefront needs width/height to keep the hotspots in
+        # place and to avoid the page jumping while it loads.
+        try:
+            with PILImage.open(uploaded) as image:
+                image_format = image.format
+                width, height = image.size
+                image.verify()
+        except (OSError, SyntaxError, ValueError, PILImage.DecompressionBombError):
+            # UnidentifiedImageError is an OSError; truncated/corrupt files
+            # raise OSError/SyntaxError; absurd pixel counts DecompressionBomb.
+            return Response(
+                {"detail": "Файлът не е картинка."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        extension = HERO_BANNER_FORMATS.get(image_format)
+        if extension is None:
+            return Response(
+                {"detail": "Позволени са JPG, PNG и WebP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        uploaded.seek(0)
+        path = default_storage.save(
+            f"hero-banners/{uuid.uuid4().hex}{extension}", uploaded
+        )
+        banner = HeroBanner.objects.create(
+            title=(request.data.get("title") or "").strip()[:255],
+            image_path=path,
+            width=width,
+            height=height,
+        )
+        return Response(
+            HeroBannerSerializer(banner).data, status=status.HTTP_201_CREATED
+        )
+
+    def perform_update(self, serializer):
+        with transaction.atomic():
+            banner = serializer.save()
+            if banner.is_active:
+                HeroBanner.objects.exclude(pk=banner.pk).update(is_active=False)
+
+    def perform_destroy(self, instance):
+        path = instance.image_path
+        instance.delete()
+        if (
+            path.startswith("hero-banners/")
+            and not HeroBanner.objects.filter(image_path=path).exists()
+        ):
+            default_storage.delete(path)

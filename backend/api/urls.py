@@ -7,6 +7,7 @@ from .views import (
     AdminCustomerActivityView,
     AdminCustomerViewSet,
     AdminDashboardStatsView,
+    AdminHeroBannerViewSet,
     AdminNotificationViewSet,
     AdminOrderViewSet,
     AdminPigeonExpressPickupOfficeView,
@@ -28,6 +29,7 @@ from .views import (
     CouponValidateView,
     CsrfView,
     FavoriteViewSet,
+    HeroBannerView,
     HomeSectionsView,
     LoginView,
     LogoutView,
@@ -73,6 +75,9 @@ router.register(r"admin/orders", AdminOrderViewSet, basename="admin-order")
 router.register(r"admin/promotions", AdminPromotionViewSet, basename="admin-promotion")
 router.register(r"admin/coupons", AdminCouponViewSet, basename="admin-coupon")
 router.register(
+    r"admin/hero-banners", AdminHeroBannerViewSet, basename="admin-hero-banner"
+)
+router.register(
     r"admin/price-overrides", AdminPriceOverrideViewSet, basename="admin-price-override"
 )
 router.register(r"admin/customers", AdminCustomerViewSet, basename="admin-customer")
@@ -80,6 +85,7 @@ router.register(r"admin/customers", AdminCustomerViewSet, basename="admin-custom
 urlpatterns = [
     path("config/", PublicConfigView.as_view(), name="public-config"),
     path("design/", StorefrontDesignView.as_view(), name="storefront-design"),
+    path("hero-banner/", HeroBannerView.as_view(), name="hero-banner"),
     path(
         "admin/design/",
         AdminStorefrontDesignView.as_view(),
