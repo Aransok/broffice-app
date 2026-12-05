@@ -1,5 +1,5 @@
 set -e
-cp -r /src/frontend /work
+cp -r /src/frontend/. /work
 cd /work
 npm ci --no-audit --no-fund
 npx eslint src/

@@ -1,5 +1,5 @@
 set -e
-cp -r /src/backend /work
+cp -r /src/backend/. /work
 cd /work
 pip install -q -r requirements.txt
 python -m ruff check .
