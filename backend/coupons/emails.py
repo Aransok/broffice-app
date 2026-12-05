@@ -2,6 +2,8 @@
 separate from orders/emails.py (no items table, different trigger), same
 brand look via common/emails.py."""
 
+from html import escape
+
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 
@@ -56,7 +58,7 @@ def send_coupon_email(coupon: Coupon) -> bool:
             <p style="margin:0 0 20px;padding:12px 20px;background:#f8fafc;border:1px dashed {BRAND_BLUE};
               border-radius:8px;display:inline-block;font-size:20px;font-weight:700;
               letter-spacing:2px;color:{BRAND_BLUE};">
-              {coupon.code}
+              {escape(coupon.code)}
             </p>
             <p style="margin:0;font-size:12px;color:{MUTED};">
               Валиден е за еднократна употреба върху цялата поръчка.

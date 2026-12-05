@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db import models
 
 from common.models import TimeStampedModel
+from common.storage import private_storage
 
 
 class OrderNumberSequence(TimeStampedModel):
@@ -131,7 +132,7 @@ class Order(TimeStampedModel):
         max_length=64, blank=True, default="", db_index=True
     )
     speedy_label_pdf = models.FileField(
-        upload_to="speedy-labels/", null=True, blank=True
+        upload_to="speedy-labels/", storage=private_storage, null=True, blank=True
     )
     # Courier's price incl. VAT — added to the total as-is, not taxed again
     # (see recalc_order_total).
@@ -166,7 +167,10 @@ class Order(TimeStampedModel):
         max_length=64, blank=True, default="", db_index=True
     )
     pigeon_express_label_pdf = models.FileField(
-        upload_to="pigeon-express-labels/", null=True, blank=True
+        upload_to="pigeon-express-labels/",
+        storage=private_storage,
+        null=True,
+        blank=True,
     )
     # Latest tracking snapshot from Pigeon Express. They have no webhooks,
     # so refresh_pigeon_express_tracking (hourly Celery Beat task) polls for
@@ -380,7 +384,9 @@ class Invoice(TimeStampedModel):
     )
     number = models.CharField(max_length=32, unique=True, db_index=True)
     issued_at = models.DateTimeField(auto_now_add=True)
-    pdf_file = models.FileField(upload_to="invoices/", null=True, blank=True)
+    pdf_file = models.FileField(
+        upload_to="invoices/", storage=private_storage, null=True, blank=True
+    )
 
     def __str__(self) -> str:
         return self.number
@@ -403,7 +409,9 @@ class CreditNote(TimeStampedModel):
     issued_at = models.DateTimeField(auto_now_add=True)
     amount_bgn = models.DecimalField(max_digits=12, decimal_places=2)
     reason = models.TextField(blank=True, default="")
-    pdf_file = models.FileField(upload_to="credit-notes/", null=True, blank=True)
+    pdf_file = models.FileField(
+        upload_to="credit-notes/", storage=private_storage, null=True, blank=True
+    )
 
     def __str__(self) -> str:
         return self.number

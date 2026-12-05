@@ -1,4 +1,5 @@
 from decimal import Decimal, InvalidOperation
+from html import escape
 
 import requests
 from django.conf import settings
@@ -174,15 +175,21 @@ class IsDeveloperUser(BasePermission):
     IsAdminPortalUser. Any admin can manage products/orders, but restoring
     the database replaces everything currently live, so it's restricted to
     settings.DEVELOPER_USERNAMES (whoever's actually operating this
-    deployment), not every admin account — e.g. not the client's own."""
+    deployment), not every admin account — e.g. not the client's own.
+    Also requires is_superuser, so a username match alone (e.g. someone
+    registering a free storefront account under that name) is never enough."""
 
     def has_permission(self, request, view):
-        user = request.user
-        return bool(
-            user
-            and user.is_authenticated
-            and user.username in settings.DEVELOPER_USERNAMES
-        )
+        return is_developer_user(request.user)
+
+
+def is_developer_user(user) -> bool:
+    return bool(
+        user
+        and user.is_authenticated
+        and user.is_superuser
+        and user.username in settings.DEVELOPER_USERNAMES
+    )
 
 
 class PublicConfigView(APIView):
@@ -531,6 +538,7 @@ class ContactView(APIView):
     there's no admin "contact messages" list to keep in sync/secure."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "contact"
 
     def post(self, request):
         ser = ContactMessageSerializer(data=request.data)
@@ -544,7 +552,11 @@ class ContactView(APIView):
             f"{data['message']}"
         )
         logo_html, logo_image = logo_header_html(settings.COMPANY_NAME)
-        message_html = data["message"].replace("\n", "<br>")
+        # Visitor-typed values are escaped: this HTML lands in the company's
+        # own inbox, so raw input could inject links/markup there.
+        name, email = escape(data["name"]), escape(data["email"])
+        phone = escape(data.get("phone") or "-")
+        message_html = escape(data["message"]).replace("\n", "<br>")
         html_body = f"""
         <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;background:#ffffff;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
@@ -558,10 +570,10 @@ class ContactView(APIView):
               <td style="padding:24px;border:1px solid {BORDER};border-top:none;border-radius:0 0 8px 8px;">
                 <h1 style="margin:0 0 16px;font-size:18px;color:#0f172a;">Ново запитване от сайта</h1>
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:14px;margin-bottom:16px;">
-                  <tr><td style="padding:4px 0;color:{MUTED};width:90px;">Име</td><td style="padding:4px 0;color:#0f172a;">{data['name']}</td></tr>
-                  <tr><td style="padding:4px 0;color:{MUTED};">Имейл</td><td style="padding:4px 0;color:#0f172a;">{data['email']}</td></tr>
-                  <tr><td style="padding:4px 0;color:{MUTED};">Телефон</td><td style="padding:4px 0;color:#0f172a;">{data.get('phone') or '-'}</td></tr>
-                  {f'<tr><td style="padding:4px 0;color:{MUTED};">Тема</td><td style="padding:4px 0;color:#0f172a;">{data["subject"]}</td></tr>' if data.get('subject') else ''}
+                  <tr><td style="padding:4px 0;color:{MUTED};width:90px;">Име</td><td style="padding:4px 0;color:#0f172a;">{name}</td></tr>
+                  <tr><td style="padding:4px 0;color:{MUTED};">Имейл</td><td style="padding:4px 0;color:#0f172a;">{email}</td></tr>
+                  <tr><td style="padding:4px 0;color:{MUTED};">Телефон</td><td style="padding:4px 0;color:#0f172a;">{phone}</td></tr>
+                  {f'<tr><td style="padding:4px 0;color:{MUTED};">Тема</td><td style="padding:4px 0;color:#0f172a;">{escape(data["subject"])}</td></tr>' if data.get('subject') else ''}
                 </table>
                 <p style="margin:0;padding:12px 16px;background:#f8fafc;border-radius:8px;color:#0f172a;white-space:pre-line;">{message_html}</p>
               </td>
@@ -976,6 +988,7 @@ class HomeSectionsView(APIView):
 
 class OrderCreateView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "order_create"
 
     def post(self, request):
         ser = OrderCreateSerializer(data=request.data)
@@ -1020,9 +1033,6 @@ class OrderCreateView(APIView):
                 company_vat_number=data.get("company_vat_number") or "",
                 company_address=data.get("company_address") or "",
                 company_mol=data.get("company_mol") or "",
-                prices_include_vat=data.get(
-                    "prices_include_vat", settings.PRICES_INCLUDE_VAT
-                ),
             )
         except CouponError as exc:
             return Response(
@@ -1469,6 +1479,7 @@ class CouponValidateView(APIView):
     else in this app."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "coupon"
 
     def post(self, request):
         code = (request.data.get("code") or "").strip()
@@ -1642,7 +1653,7 @@ def serialize_user(user):
         "phone": profile.phone if profile else "",
         "is_staff": user.is_staff,
         "is_admin_portal": bool(profile and profile.is_admin_portal) or user.is_staff,
-        "is_developer": user.username in settings.DEVELOPER_USERNAMES,
+        "is_developer": is_developer_user(user),
         "christmas_gift_opened": bool(profile and profile.christmas_gift_opened_at),
     }
 

@@ -77,6 +77,14 @@ if (Test-Path $mediaZip) {
     Expand-Archive -Path $mediaZip -DestinationPath $DeployDir -Force
 }
 
+$privateMediaZip = Join-Path $selected.FullName "private_media.zip"
+if (Test-Path $privateMediaZip) {
+    Write-Host "=== Restoring private_media/ ===" -ForegroundColor Cyan
+    $privateMediaPath = Join-Path $DeployDir "private_media"
+    if (Test-Path $privateMediaPath) { Remove-Item $privateMediaPath -Recurse -Force }
+    Expand-Archive -Path $privateMediaZip -DestinationPath $DeployDir -Force
+}
+
 Write-Host "=== Restarting the app ===" -ForegroundColor Cyan
 docker compose -f docker-compose.prod.yml start backend celery-worker celery-beat
 

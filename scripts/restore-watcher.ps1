@@ -76,6 +76,14 @@ try {
         Expand-Archive -Path $mediaZip -DestinationPath $DeployDir -Force
     }
 
+    $privateMediaZip = Join-Path $backupDir "private_media.zip"
+    if (Test-Path $privateMediaZip) {
+        Write-Status "Restoring private media..."
+        $privateMediaPath = Join-Path $DeployDir "private_media"
+        if (Test-Path $privateMediaPath) { Remove-Item $privateMediaPath -Recurse -Force }
+        Expand-Archive -Path $privateMediaZip -DestinationPath $DeployDir -Force
+    }
+
     Write-Status "Restarting the app..."
     docker compose -f docker-compose.prod.yml start backend celery-worker celery-beat
     if ($LASTEXITCODE -ne 0) { throw "Restore succeeded but restarting the app failed (exit $LASTEXITCODE) - start it manually" }

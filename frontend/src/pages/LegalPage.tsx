@@ -29,7 +29,12 @@ export function LegalPage({ slug }: { slug: string }) {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       {isLoading && <p className="text-slate-500">Зареждане...</p>}
-      {isError && <p className="text-red-600">Страницата не може да бъде заредена.</p>}
+      {isError && (
+        <>
+          <Seo title="Страницата не е намерена | BRoffice" robots="noindex, follow" />
+          <p className="text-red-600">Страницата не може да бъде заредена.</p>
+        </>
+      )}
       {page && (
         <>
           <Seo data={page.seo} />

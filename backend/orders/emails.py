@@ -15,6 +15,7 @@ in a browser — email is a separate channel with one fixed look.
 
 import mimetypes
 from email.mime.image import MIMEImage
+from html import escape
 
 from django.conf import settings
 
@@ -86,6 +87,8 @@ def render_order_email_html(
     inline_images = _load_item_images(order)
     logo_html, logo_image = logo_header_html(settings.COMPANY_NAME)
 
+    # Customer/DB text (names, reasons, product names, codes) is escaped;
+    # only the HTML fragments built here (img/logo/rows/amounts) go in raw.
     rows = []
     for item in order.items.all():
         mime_image = inline_images.get(str(item.id))
@@ -109,12 +112,12 @@ def render_order_email_html(
             else ""
         )
         sku_html = (
-            f'<div style="color:{MUTED};font-size:12px;">№ {item_number}</div>'
+            f'<div style="color:{MUTED};font-size:12px;">№ {escape(str(item_number))}</div>'
             if item_number
             else ""
         )
         discount_html = (
-            f'<div style="color:{BRAND_ORANGE};font-size:12px;">{item.discount_label}</div>'
+            f'<div style="color:{BRAND_ORANGE};font-size:12px;">{escape(item.discount_label)}</div>'
             if item.discount_label
             else ""
         )
@@ -128,7 +131,7 @@ def render_order_email_html(
             <tr>
               <td style="padding:8px;border-bottom:1px solid {BORDER};">{img_html}</td>
               <td style="padding:8px;border-bottom:1px solid {BORDER};">
-                <div style="font-weight:600;color:#0f172a;">{item.product_name}</div>
+                <div style="font-weight:600;color:#0f172a;">{escape(item.product_name)}</div>
                 {sku_html}{discount_html}
               </td>
               <td style="padding:8px;border-bottom:1px solid {BORDER};text-align:center;color:#0f172a;">{item.quantity}</td>
@@ -152,7 +155,7 @@ def render_order_email_html(
 
     promo_note_html = (
         f'<p style="margin:0 0 16px;padding:12px 16px;background:#fff7ed;'
-        f'border:1px solid {BRAND_ORANGE};border-radius:8px;color:#0f172a;">{promo_note}</p>'
+        f'border:1px solid {BRAND_ORANGE};border-radius:8px;color:#0f172a;">{escape(promo_note)}</p>'
         if promo_note
         else ""
     )
@@ -170,7 +173,7 @@ def render_order_email_html(
         else ""
     )
     coupon_row = (
-        f'<tr><td style="padding:4px 0;color:{BRAND_ORANGE};">Купон ({order.coupon_code})</td>'
+        f'<tr><td style="padding:4px 0;color:{BRAND_ORANGE};">Купон ({escape(order.coupon_code)})</td>'
         f'<td style="padding:4px 0;text-align:right;color:{BRAND_ORANGE};">'
         f"-{_eur(order.coupon_discount_bgn)}</td></tr>"
         if order.coupon_discount_bgn
@@ -181,9 +184,9 @@ def render_order_email_html(
         f"""
         <tr>
           <td style="padding:24px 0 8px;text-align:center;">
-            <a href="{cta_url}" style="background:{BRAND_BLUE};color:#ffffff;text-decoration:none;
+            <a href="{escape(cta_url)}" style="background:{BRAND_BLUE};color:#ffffff;text-decoration:none;
               padding:12px 28px;border-radius:8px;font-weight:600;display:inline-block;">
-              {cta_label}
+              {escape(cta_label or '')}
             </a>
           </td>
         </tr>
@@ -204,11 +207,11 @@ def render_order_email_html(
             </tr>
             <tr>
               <td style="padding:24px;border:1px solid {BORDER};border-top:none;">
-                <h1 style="margin:0 0 8px;font-size:18px;color:#0f172a;">{heading}</h1>
-                <p style="margin:0 0 16px;color:{MUTED};">{intro}</p>
+                <h1 style="margin:0 0 8px;font-size:18px;color:#0f172a;">{escape(heading)}</h1>
+                <p style="margin:0 0 16px;color:{MUTED};">{escape(intro)}</p>
                 {promo_note_html}
                 <p style="margin:0 0 16px;font-size:13px;color:{MUTED};">
-                  Поръчка <strong style="color:#0f172a;">{order.number}</strong> ·
+                  Поръчка <strong style="color:#0f172a;">{escape(order.number)}</strong> ·
                   {order.created_at.strftime('%d.%m.%Y %H:%M')}
                 </p>
 
@@ -237,7 +240,7 @@ def render_order_email_html(
                   {total_profit_row_html}
                 </table>
 
-                {f'<p style="margin:16px 0 0;font-size:13px;color:{MUTED};">{delivery_line}</p>' if delivery_line else ''}
+                {f'<p style="margin:16px 0 0;font-size:13px;color:{MUTED};">{escape(delivery_line)}</p>' if delivery_line else ''}
                 {cta_html}
               </td>
             </tr>

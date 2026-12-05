@@ -3,11 +3,13 @@ from django.core.cache import cache
 
 
 @pytest.fixture(autouse=True)
-def _isolate_media_root(tmp_path, settings):
+def _isolate_media_root(tmp_path, tmp_path_factory, settings):
     # Any test that saves a file (product images, invoice PDFs) must never
     # write into the real project media/ folder — every test gets its own
     # throwaway directory instead.
     settings.MEDIA_ROOT = str(tmp_path)
+    # A sibling, not a subfolder, like production (media/ vs private_media/).
+    settings.PRIVATE_MEDIA_ROOT = str(tmp_path_factory.mktemp("private_media"))
 
 
 @pytest.fixture(autouse=True)

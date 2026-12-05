@@ -90,6 +90,7 @@ export function CategoryPage() {
   if (categoryError) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-8">
+        <Seo title="Категорията не е намерена | BRoffice" robots="noindex, follow" />
         <p className="text-red-600">Категорията не е намерена.</p>
       </div>
     )

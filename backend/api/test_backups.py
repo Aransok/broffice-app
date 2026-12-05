@@ -41,6 +41,21 @@ def test_backup_list_requires_developer(api_client, other_admin_user, backup_roo
 
 
 @pytest.mark.django_db
+def test_backup_list_rejects_developer_username_without_superuser(
+    api_client, settings, backup_root
+):
+    """A username match alone (e.g. a storefront signup under that name)
+    must never unlock backups/restore."""
+    settings.DEVELOPER_USERNAMES = ["dev1"]
+    impostor = User.objects.create_user(username="dev1", password="pass12345")
+    api_client.force_authenticate(user=impostor)
+    resp = api_client.get("/api/v1/admin/backups/")
+    assert resp.status_code == 403
+    resp = api_client.get("/api/v1/me/")
+    assert resp.data["is_developer"] is False
+
+
+@pytest.mark.django_db
 def test_backup_list_requires_auth(api_client, backup_root):
     resp = api_client.get("/api/v1/admin/backups/")
     assert resp.status_code in (401, 403)

@@ -5,7 +5,8 @@ export interface SeoData {
   canonical: string
   robots: string
   open_graph: Record<string, string>
-  json_ld: Record<string, unknown>[]
+  /** A single object (possibly with @graph) or a list of objects. */
+  json_ld: Record<string, unknown> | Record<string, unknown>[]
 }
 
 export interface Paginated<T> {
