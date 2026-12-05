@@ -4288,3 +4288,116 @@ def test_admin_item_quantity_needs_admin(api_client, sample_product):
         format="json",
     )
     assert resp.status_code in (401, 403)
+
+
+def _brand_products():
+    from brands.models import Brand
+
+    bic = Brand.objects.create(external_id="bic", slug="bic", name="Bic")
+    mas = Brand.objects.create(external_id="mas", slug="mas", name="Mas")
+    category = Category.objects.create(external_id="pens", slug="pens", name="Pens")
+    Product.objects.create(
+        external_id="bic-pen",
+        slug="bic-pen",
+        name="Bic Pen",
+        category=category,
+        brand=bic,
+        client_price="10.00",
+    )
+    Product.objects.create(
+        external_id="mas-clip",
+        slug="mas-clip",
+        name="Mas Clip",
+        category=category,
+        brand=mas,
+        client_price="10.00",
+    )
+    return bic
+
+
+@pytest.mark.django_db
+def test_brand_promotion_for_everyone_covers_only_that_brand(api_client):
+    from promotions.models import Promotion
+
+    bic = _brand_products()
+    Promotion.objects.create(
+        name="Bic -10%",
+        discount_type="percent",
+        value="10.00",
+        scope="brand",
+        brand=bic,
+    )
+
+    by_id = {
+        p["external_id"]: p for p in api_client.get("/api/v1/products/").data["results"]
+    }
+    assert by_id["bic-pen"]["promo_price_bgn"] == "9.00"
+    assert by_id["mas-clip"]["promo_price_bgn"] is None
+
+    on_promo = {
+        p["external_id"]
+        for p in api_client.get("/api/v1/products/?on_promotion=1").data["results"]
+    }
+    assert on_promo == {"bic-pen"}
+
+
+@pytest.mark.django_db
+def test_brand_promotion_for_one_client_only(api_client):
+    from promotions.models import Promotion
+
+    bic = _brand_products()
+    client = User.objects.create_user(username="bicfan", password="pass12345")
+    other = User.objects.create_user(username="notbicfan", password="pass12345")
+    Promotion.objects.create(
+        name="Bic -20% for bicfan",
+        discount_type="percent",
+        value="20.00",
+        scope="brand",
+        brand=bic,
+        user=client,
+    )
+
+    def bic_price():
+        results = api_client.get("/api/v1/products/").data["results"]
+        return next(p for p in results if p["external_id"] == "bic-pen")[
+            "promo_price_bgn"
+        ]
+
+    assert bic_price() is None
+    api_client.force_authenticate(user=other)
+    assert bic_price() is None
+    api_client.force_authenticate(user=client)
+    assert bic_price() == "8.00"
+
+
+@pytest.mark.django_db
+def test_admin_creates_brand_promotion_and_brand_is_required(api_client, admin_user):
+    bic = _brand_products()
+    api_client.force_authenticate(user=admin_user)
+
+    missing = api_client.post(
+        "/api/v1/admin/promotions/",
+        {
+            "name": "No brand",
+            "discount_type": "percent",
+            "value": "5",
+            "scope": "brand",
+        },
+        format="json",
+    )
+    assert missing.status_code == 400
+    assert "brand" in missing.data
+
+    created = api_client.post(
+        "/api/v1/admin/promotions/",
+        {
+            "name": "Bic -5%",
+            "discount_type": "percent",
+            "value": "5",
+            "scope": "brand",
+            "brand": str(bic.id),
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    assert created.data["brand_name"] == "Bic"

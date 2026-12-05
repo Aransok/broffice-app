@@ -186,6 +186,8 @@ def _promotion_target(promotion: Promotion) -> str:
         return f"{promotion.product.name}" + (f" (№{number})" if number else "")
     if promotion.scope == Promotion.SCOPE_CATEGORY and promotion.category:
         return f"Категория: {promotion.category.name}"
+    if promotion.scope == Promotion.SCOPE_BRAND and promotion.brand:
+        return f"Марка: {promotion.brand.name}"
     return "Всички продукти"
 
 
@@ -214,7 +216,7 @@ def generate_customer_promotions_pdf(customer) -> bytes:
             user=customer, active=True, status=Promotion.STATUS_PUBLISHED
         )
         .filter(Q(ends_at__isnull=True) | Q(ends_at__gte=now))
-        .select_related("product", "category")
+        .select_related("product", "category", "brand")
         .order_by("starts_at", "name")
     )
     rows = [

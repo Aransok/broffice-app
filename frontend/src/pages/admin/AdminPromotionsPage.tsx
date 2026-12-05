@@ -1,6 +1,7 @@
 import { type FormEvent, useMemo, useState } from 'react'
 import { AdminCategoryPicker } from '../../components/admin/AdminCategoryPicker'
 import { AdminProductPicker } from '../../components/admin/AdminProductPicker'
+import { AdminBrandSelect } from '../../components/admin/AdminBrandSelect'
 import {
   type AdminUserResult,
   type Promotion,
@@ -19,6 +20,7 @@ const SCOPE_LABELS: Record<PromotionScope, string> = {
   global: 'Цялата страница',
   category: 'Категория',
   product: 'Конкретен продукт',
+  brand: 'Марка',
 }
 
 type Tab = 'global' | 'clients'
@@ -30,6 +32,7 @@ const emptyForm = {
   maxQuantity: '',
   scope: 'global' as PromotionScope,
   category: '',
+  brand: '',
   productId: '',
   productName: '',
   userSearch: '',
@@ -79,6 +82,9 @@ function PromotionsTable({
               {SCOPE_LABELS[promo.scope]}
               {promo.scope === 'category' && promo.category_name && (
                 <span className="block text-xs text-slate-700">{promo.category_name}</span>
+              )}
+              {promo.scope === 'brand' && promo.brand_name && (
+                <span className="block text-xs text-slate-700">{promo.brand_name}</span>
               )}
               {promo.scope === 'product' && promo.product_name && (
                 <span className="block text-xs text-slate-700">
@@ -156,6 +162,7 @@ export function AdminPromotionsPage() {
       maxQuantity: promo.max_quantity ? String(promo.max_quantity) : '',
       scope: promo.scope,
       category: promo.category ?? '',
+      brand: promo.brand ?? '',
       productId: promo.product ?? '',
       userId: promo.user ? String(promo.user) : '',
       username: promo.username ?? '',
@@ -226,6 +233,7 @@ export function AdminPromotionsPage() {
         scope: form.scope,
         category: form.scope === 'category' ? form.category || null : null,
         product: form.scope === 'product' ? form.productId || null : null,
+        brand: form.scope === 'brand' ? form.brand || null : null,
         user: form.userId ? Number(form.userId) : null,
         active: form.active,
       }
@@ -337,7 +345,15 @@ export function AdminPromotionsPage() {
           <option value="global">Цялата страница (всички продукти)</option>
           <option value="category">Категория</option>
           <option value="product">Конкретен продукт</option>
+          <option value="brand">Марка (всички продукти на марката)</option>
         </select>
+
+        {form.scope === 'brand' && (
+          <AdminBrandSelect
+            value={form.brand}
+            onChange={(brandId) => setForm((prev) => ({ ...prev, brand: brandId }))}
+          />
+        )}
 
         {form.scope === 'category' && (
           <AdminCategoryPicker

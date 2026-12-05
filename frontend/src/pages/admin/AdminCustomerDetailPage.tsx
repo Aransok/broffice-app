@@ -28,6 +28,7 @@ import {
   usePromotions,
 } from '../../api/promotions'
 import type { ProductListItem } from '../../api/types'
+import { AdminBrandSelect } from '../../components/admin/AdminBrandSelect'
 import { AdminCategoryPicker } from '../../components/admin/AdminCategoryPicker'
 import { AdminProductPicker } from '../../components/admin/AdminProductPicker'
 import { AdminQuickPromotionButton } from '../../components/admin/AdminQuickPromotionButton'
@@ -600,6 +601,7 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
   const [editingProductId, setEditingProductId] = useState<string | null>(null)
   const [target, setTarget] = useState<PromotionScope>('global')
   const [categoryId, setCategoryId] = useState('')
+  const [brandId, setBrandId] = useState('')
   const [name, setName] = useState('')
   const [discountType, setDiscountType] = useState<PromotionDiscountType>('percent')
   const [value, setValue] = useState('')
@@ -614,6 +616,7 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
     setEditingProductId(null)
     setTarget('global')
     setCategoryId('')
+    setBrandId('')
     setName('')
     setValue('')
     setMaxQuantity('')
@@ -626,6 +629,7 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
     setEditingProductId(promo.product)
     setTarget(promo.scope)
     setCategoryId(promo.category ?? '')
+    setBrandId(promo.brand ?? '')
     setName(promo.name)
     setDiscountType(promo.discount_type)
     setValue(promo.discount_type === 'flat' ? bgnToEur(promo.value) : promo.value)
@@ -638,6 +642,10 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
     setError(null)
     if (!value) {
       setError(discountType === 'percent' ? 'Въведете процент.' : 'Въведете сума в евро.')
+      return
+    }
+    if (target === 'brand' && !brandId) {
+      setError('Изберете марка.')
       return
     }
     setSaving(true)
@@ -658,6 +666,7 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
         user: customerId,
         product: target === 'product' ? productId : null,
         category: target === 'category' ? categoryId || null : null,
+        brand: target === 'brand' ? brandId || null : null,
         active,
       }
       if (editingId) {
@@ -717,7 +726,14 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
           <option value="global">Целия акаунт (всичко, което клиентът купува)</option>
           <option value="category">Категория (вкл. подкатегории)</option>
           <option value="product">Конкретен продукт</option>
+          <option value="brand">Марка (всички продукти на марката)</option>
         </select>
+
+        {target === 'brand' && (
+          <div className="mb-2">
+            <AdminBrandSelect value={brandId} onChange={setBrandId} className="w-full" />
+          </div>
+        )}
 
         {target === 'category' && (
           <div className="mb-2">
@@ -820,6 +836,9 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
                   {promo.name}
                   {promo.scope === 'category' && promo.category_name && (
                     <span className="block text-xs text-slate-500">{promo.category_name}</span>
+                  )}
+                  {promo.scope === 'brand' && promo.brand_name && (
+                    <span className="block text-xs text-slate-500">Марка: {promo.brand_name}</span>
                   )}
                   {promo.scope === 'product' && promo.product_name && (
                     <span className="block text-xs text-slate-500">

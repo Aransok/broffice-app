@@ -22,13 +22,13 @@ def get_active_promotions():
         Promotion.objects.filter(active=True, status=Promotion.STATUS_PUBLISHED)
         .filter(Q(starts_at__isnull=True) | Q(starts_at__lte=now))
         .filter(Q(ends_at__isnull=True) | Q(ends_at__gte=now))
-        .select_related("category", "product")
+        .select_related("category", "product", "brand")
     )
 
 
 def promoted_products_q(promotions, user=None):
     """Q object matching products covered by an active product/category/
-    global promotion — the single place this "which products count as on
+    brand/global promotion — the single place this "which products count as on
     promotion" question is answered, reused by both the homepage's
     Promotions section and the public /promotions listing so they can
     never drift apart. Promotions targeted at one specific client (`user`
@@ -60,11 +60,20 @@ def promoted_products_q(promotions, user=None):
     for p in visible_promotions:
         if p.scope == Promotion.SCOPE_CATEGORY and p.category_id:
             category_ids |= get_descendant_category_ids(p.category)
+    brand_ids = {
+        p.brand_id
+        for p in visible_promotions
+        if p.scope == Promotion.SCOPE_BRAND and p.brand_id
+    }
     has_global_promo = any(
         p.scope == Promotion.SCOPE_GLOBAL for p in visible_promotions
     )
-    if product_ids or category_ids:
-        return Q(id__in=product_ids) | Q(category_id__in=category_ids)
+    if product_ids or category_ids or brand_ids:
+        return (
+            Q(id__in=product_ids)
+            | Q(category_id__in=category_ids)
+            | Q(brand_id__in=brand_ids)
+        )
     if has_global_promo:
         return Q()
     return None
@@ -114,6 +123,11 @@ def find_matching_promotions(product, user, promotions, category_descendant_map=
             or (
                 promo.scope == Promotion.SCOPE_PRODUCT
                 and promo.product_id == product.id
+            )
+            or (
+                promo.scope == Promotion.SCOPE_BRAND
+                and promo.brand_id is not None
+                and promo.brand_id == product.brand_id
             )
         )
         if not target_matches:
