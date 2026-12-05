@@ -1955,10 +1955,18 @@ def test_pigeon_express_quote_invalid_method(api_client):
 def test_search_multi_word_any_order(api_client):
     cat = Category.objects.create(external_id="chairs", slug="chairs", name="Столове")
     Product.objects.create(
-        external_id="s1", slug="office-chair", name="Работен офис стол", category=cat
+        external_id="s1",
+        slug="office-chair",
+        name="Работен офис стол",
+        category=cat,
+        price_bgn="99.00",
     )
     Product.objects.create(
-        external_id="s2", slug="other", name="Друг продукт", category=cat
+        external_id="s2",
+        slug="other",
+        name="Друг продукт",
+        category=cat,
+        price_bgn="5.00",
     )
 
     resp = api_client.get("/api/v1/search/", {"q": "стол офис"})
@@ -1977,12 +1985,21 @@ def test_search_ranks_name_matches_and_skips_description_only_matches(api_client
         name="текст маркер job",
         description="подходящ за копирна хартия",
         category=markers,
+        price_bgn="2.00",
     )
     Product.objects.create(
-        external_id="w1", slug="words", name="хартия цветна копирна", category=paper
+        external_id="w1",
+        slug="words",
+        name="хартия цветна копирна",
+        category=paper,
+        price_bgn="8.00",
     )
     Product.objects.create(
-        external_id="e1", slug="exact", name="копирна хартия а4", category=paper
+        external_id="e1",
+        slug="exact",
+        name="копирна хартия а4",
+        category=paper,
+        price_bgn="9.00",
     )
 
     resp = api_client.get("/api/v1/search/", {"q": "копирна хартия"})
@@ -2002,7 +2019,12 @@ def test_search_matches_brand_and_category(api_client):
     brand = Brand.objects.create(external_id="b1", slug="acme", name="Acme")
     cat = Category.objects.create(external_id="c1", slug="c1", name="TestCat")
     Product.objects.create(
-        external_id="p1", slug="acme-thing", name="Нещо", brand=brand, category=cat
+        external_id="p1",
+        slug="acme-thing",
+        name="Нещо",
+        brand=brand,
+        category=cat,
+        price_bgn="3.00",
     )
 
     resp = api_client.get("/api/v1/search/", {"q": "acme"})
@@ -4705,3 +4727,81 @@ def test_hero_banner_admin_endpoints_need_admin(api_client):
         ).status_code
         == 403
     )
+
+
+@pytest.mark.django_db
+def test_products_without_a_price_are_hidden_from_customers(
+    api_client, admin_user, sample_product
+):
+    """A product with no price (null or 0) showed as 0,00 in the shop and
+    could be ordered for free. Customers no longer see it anywhere; the
+    admin product list still does (its "no price" filter is how it gets
+    fixed)."""
+    from promotions.models import Promotion
+
+    missing = Product.objects.create(
+        external_id="nop1",
+        slug="no-price",
+        name="Безценен продукт",
+        category=sample_product.category,
+        supplier_id="nop1",
+    )
+    zero = Product.objects.create(
+        external_id="nop2",
+        slug="zero-price",
+        name="Безценен нулев",
+        category=sample_product.category,
+        supplier_id="nop2",
+        price_bgn="0.00",
+        client_price="0.00",
+    )
+    sample_product.supplier_id = "sp1"
+    sample_product.save(update_fields=["supplier_id"])
+    hidden = {str(missing.id), str(zero.id)}
+    Promotion.objects.create(
+        name="Promo on a no-price product",
+        discount_type="percent",
+        value="10.00",
+        scope="product",
+        product=missing,
+    )
+
+    ids = {p["id"] for p in api_client.get("/api/v1/products/").data["results"]}
+    assert str(sample_product.id) in ids
+    assert not ids & hidden
+
+    assert api_client.get("/api/v1/products/no-price/").status_code == 404
+    assert api_client.get("/api/v1/products/zero-price/").status_code == 404
+
+    found = api_client.get("/api/v1/products/lookup/", {"codes": "sp1,nop1,nop2"}).data
+    assert found["sp1"] is not None
+    assert found.get("nop1") is None and found.get("nop2") is None
+
+    results = api_client.get("/api/v1/search/", {"q": "Безценен"}).data["results"]
+    assert results == []
+
+    sections = api_client.get("/api/v1/home-sections/").data
+    for key in ("new_products", "promotions", "best_sellers"):
+        assert not {p["id"] for p in sections[key]} & hidden
+
+    # An old cart or a direct API call can't order it at 0,00 either.
+    resp = api_client.post(
+        "/api/v1/orders/",
+        {
+            "customer_email": "buyer@example.com",
+            "items": [{"product_id": str(missing.id), "quantity": 1}],
+        },
+        format="json",
+    )
+    assert resp.status_code == 400
+    assert "няма цена" in resp.data["detail"]
+    assert not Order.objects.exists()
+
+    api_client.force_authenticate(user=admin_user)
+    resp = api_client.post(
+        "/api/v1/cart/items/", {"product_id": str(zero.id)}, format="json"
+    )
+    assert resp.status_code == 404
+
+    resp = api_client.get("/api/v1/admin/products/", {"zero_price": "1"})
+    assert {p["id"] for p in resp.data["results"]} == hidden

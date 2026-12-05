@@ -34,7 +34,7 @@ from common.fonts import (
     find_font_path,
 )
 from common.media import resolve_media_path
-from pricing.services import compute_promo_price, get_base_price
+from pricing.services import compute_promo_price, get_base_price, sellable_q
 from products.models import Product
 from promotions.models import Promotion
 from promotions.services import get_active_promotions
@@ -398,7 +398,9 @@ def _make_product_banner(
     if product is None:
         return None
     base = get_base_price(product)
-    if base is None:
+    if not base:
+        # No price (null or 0): the product is hidden from customers, so
+        # no banner for it either.
         return None
     new_price = compute_promo_price(base, promotion, product=product)
 
@@ -444,6 +446,7 @@ def _category_representative_images(category, limit: int = MAX_COLLAGE_IMAGES):
     subcategories still gets pictures."""
     products = (
         Product.objects.filter(
+            sellable_q(),
             category_id__in=get_descendant_category_ids(category),
             status=Product.STATUS_PUBLISHED,
         )

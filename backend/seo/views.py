@@ -5,6 +5,7 @@ from django.views.decorators.cache import cache_page
 from django.views.decorators.http import require_GET
 
 from categories.models import Category
+from pricing.services import sellable_q
 from products.models import Product
 
 # Fixed, non-slug-driven public routes — mirrors frontend/src/router.tsx's
@@ -56,7 +57,7 @@ def llms_txt(request):
         {
             "base": base,
             "product_count": Product.objects.filter(
-                status=Product.STATUS_PUBLISHED
+                sellable_q(), status=Product.STATUS_PUBLISHED
             ).count(),
             "category_count": Category.objects.filter(
                 status=Category.STATUS_PUBLISHED
@@ -89,9 +90,9 @@ def sitemap_xml(request):
         for c in categories
     ]
 
-    products = Product.objects.filter(status=Product.STATUS_PUBLISHED).only(
-        "slug", "updated_at"
-    )
+    products = Product.objects.filter(
+        sellable_q(), status=Product.STATUS_PUBLISHED
+    ).only("slug", "updated_at")
     urls += [
         {
             "loc": f"{base}/product/{p.slug}",

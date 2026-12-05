@@ -65,6 +65,7 @@ from favorites.services import get_favorited_product_ids
 from navigation.models import Menu
 from orders.models import Order, OrderItem, OrderNotification
 from orders.services import (
+    UnpricedProductError,
     add_item_to_pending_order,
     apply_current_discounts_to_pending_order,
     calculate_pigeon_express_price_table,
@@ -88,7 +89,7 @@ from orders.services import (
 from pages.models import Page as PageModel
 from pricing.models import AdminPriceOverride
 from pricing.pdf import generate_customer_prices_pdf, generate_customer_promotions_pdf
-from pricing.services import get_user_overrides
+from pricing.services import get_user_overrides, sellable_q
 from products.management.commands.sync_supplier_catalog import (
     Command as SyncSupplierCatalogCommand,
 )
@@ -327,7 +328,7 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = (
         Product.objects.select_related("category", "brand")
         .prefetch_related("images")
-        .filter(status=Product.STATUS_PUBLISHED)
+        .filter(sellable_q(), status=Product.STATUS_PUBLISHED)
     )
     lookup_field = "slug"
     search_fields = ("name", "slug", "external_id", "supplier_id", "item_number")
@@ -419,7 +420,9 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         Deliberately ignores the brand filter itself so ticking one brand
         doesn't hide the others."""
         qs = self._category_scoped(
-            Product.objects.filter(status=Product.STATUS_PUBLISHED, brand__isnull=False)
+            Product.objects.filter(
+                sellable_q(), status=Product.STATUS_PUBLISHED, brand__isnull=False
+            )
         )
         rows = (
             qs.values("brand__slug", "brand__name")
@@ -635,7 +638,7 @@ class SearchView(APIView):
         qs = (
             Product.objects.select_related("category", "brand")
             .prefetch_related("images")
-            .filter(status=Product.STATUS_PUBLISHED)
+            .filter(sellable_q(), status=Product.STATUS_PUBLISHED)
         )
         # Match products where every word in the query appears in at least one
         # searchable field — not just a literal substring of `name` (a query
@@ -844,7 +847,10 @@ class CartItemsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        product = get_object_or_404(Product, pk=request.data.get("product_id"))
+        # No adding a product with no price (hidden from the shop anyway).
+        product = get_object_or_404(
+            Product.objects.filter(sellable_q()), pk=request.data.get("product_id")
+        )
         quantity = int(request.data.get("quantity") or 1)
         if quantity < 1:
             return Response(
@@ -938,7 +944,9 @@ class HomeSectionsView(APIView):
         best_sellers_by_id = {
             p.id: p
             for p in Product.objects.filter(
-                id__in=list(best_seller_ids), status=Product.STATUS_PUBLISHED
+                sellable_q(),
+                id__in=list(best_seller_ids),
+                status=Product.STATUS_PUBLISHED,
             ).select_related("category", "brand")
         }
         best_sellers = [
@@ -948,14 +956,14 @@ class HomeSectionsView(APIView):
         ]
 
         new_products = list(
-            Product.objects.filter(status=Product.STATUS_PUBLISHED)
+            Product.objects.filter(sellable_q(), status=Product.STATUS_PUBLISHED)
             .select_related("category", "brand")
             .order_by("-created_at")[: self.SECTION_SIZE]
         )
 
         promo_q = promoted_products_q(context["active_promotions"], pricing_user)
         promo_qs = Product.objects.filter(
-            status=Product.STATUS_PUBLISHED
+            sellable_q(), status=Product.STATUS_PUBLISHED
         ).select_related("category", "brand")
         if promo_q is not None:
             promoted_products = list(
@@ -1043,6 +1051,8 @@ class OrderCreateView(APIView):
             return Response(
                 {"coupon_code": [str(exc)]}, status=status.HTTP_400_BAD_REQUEST
             )
+        except UnpricedProductError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except PigeonExpressAPIError as exc:
             return Response(
                 {"detail": f"Pigeon Express: {exc.message}"},

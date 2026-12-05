@@ -18,6 +18,8 @@ for display, cart, checkout, and order/invoice snapshots alike.
 from dataclasses import dataclass
 from decimal import Decimal
 
+from django.db.models import Q
+
 from promotions.models import Promotion
 from promotions.services import find_matching_promotions, get_active_promotions
 
@@ -35,6 +37,17 @@ class PriceResult:
 
 def get_base_price(product) -> Decimal | None:
     return product.client_price or product.price_bgn
+
+
+def sellable_q() -> Q:
+    """Products a customer may see and buy: ones with a real price
+    (`client_price` or `price_bgn` above 0), the same fields
+    `get_base_price` reads. A product with no price showed as 0,00 € in the
+    shop and could be ordered for free.
+
+    Storefront querysets only; the admin product list keeps showing them
+    (it has its own "no price" filter to fix them)."""
+    return Q(client_price__gt=0) | Q(price_bgn__gt=0)
 
 
 def compute_promo_price(base: Decimal, promotion: Promotion, product=None) -> Decimal:

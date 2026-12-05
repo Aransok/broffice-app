@@ -942,12 +942,16 @@ export function CheckoutPage() {
       // trusted from the earlier preview check) — surface that specific
       // reason if that's what failed, e.g. someone else used it in the
       // meantime, rather than a generic message.
-      const couponIssue = (err as { response?: { data?: { coupon_code?: string[] } } })?.response
-        ?.data?.coupon_code?.[0]
+      const data = (err as { response?: { data?: { coupon_code?: string[]; detail?: string } } })
+        ?.response?.data
+      const couponIssue = data?.coupon_code?.[0]
       if (couponIssue) {
         setAppliedCoupon(null)
         setCouponError(couponIssue)
         setError('Купонът вече не е валиден — премахнат е, опитайте отново.')
+      } else if (typeof data?.detail === 'string' && data.detail) {
+        // e.g. a product in the cart has no price any more: says which one.
+        setError(data.detail)
       } else {
         setError('Поръчката не бе изпратена успешно. Проверете данните и опитайте отново.')
       }
