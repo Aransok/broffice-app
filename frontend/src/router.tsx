@@ -1,42 +1,72 @@
+import { Suspense, lazy, type ComponentType } from 'react'
 import { Navigate, createBrowserRouter } from 'react-router-dom'
 import { AdminRoute } from './components/AdminRoute'
 import { RequireAuth } from './components/RequireAuth'
-import { AccountLayout } from './layouts/AccountLayout'
-import { AdminLayout } from './layouts/AdminLayout'
 import { RootLayout } from './layouts/RootLayout'
-import { AccountAddressesPage } from './pages/account/AccountAddressesPage'
-import { AccountChangePasswordPage } from './pages/account/AccountChangePasswordPage'
-import { AccountFavoritesPage } from './pages/account/AccountFavoritesPage'
-import { AccountInvoicesPage } from './pages/account/AccountInvoicesPage'
-import { AccountOrderDetailPage } from './pages/account/AccountOrderDetailPage'
-import { AccountOrdersPage } from './pages/account/AccountOrdersPage'
-import { AccountProfilePage } from './pages/account/AccountProfilePage'
-import { AdminBackupsPage } from './pages/admin/AdminBackupsPage'
-import { AdminChatPage } from './pages/admin/AdminChatPage'
-import { AdminCustomerDetailPage } from './pages/admin/AdminCustomerDetailPage'
-import { AdminCustomersPage } from './pages/admin/AdminCustomersPage'
-import { AdminDesignsPage } from './pages/admin/AdminDesignsPage'
-import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
-import { AdminNotificationsPage } from './pages/admin/AdminNotificationsPage'
-import { AdminPigeonExpressPage } from './pages/admin/AdminPigeonExpressPage'
-import { AdminProductsPage } from './pages/admin/AdminProductsPage'
-import { AdminCouponsPage } from './pages/admin/AdminCouponsPage'
-import { AdminPromotionsPage } from './pages/admin/AdminPromotionsPage'
 import { CartPage } from './pages/CartPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { CategoryPage } from './pages/CategoryPage'
-import { CheckoutPage } from './pages/CheckoutPage'
 import { ContactPage } from './pages/ContactPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { HomePage } from './pages/HomePage'
 import { LegalPage } from './pages/LegalPage'
 import { LoginPage } from './pages/LoginPage'
+import { NotFoundPage } from './pages/NotFoundPage'
 import { OrderConfirmationPage } from './pages/OrderConfirmationPage'
 import { ProductPage } from './pages/ProductPage'
 import { PromotionsPage } from './pages/PromotionsPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SearchPage } from './pages/SearchPage'
+
+// Admin, account and checkout are split into their own chunks so public shop
+// visitors don't download them; public pages stay eager.
+function lazyPage(load: () => Promise<Record<string, ComponentType>>, name: string) {
+  const Page = lazy(() => load().then((m) => ({ default: m[name] })))
+  return function LazyPage() {
+    return (
+      <Suspense fallback={<p className="px-4 py-8 text-slate-500">Зареждане...</p>}>
+        <Page />
+      </Suspense>
+    )
+  }
+}
+
+// After a redeploy an open tab still points at the old chunk hashes, which no
+// longer exist; reload once to pick up the new index.html (guarded so a truly
+// broken chunk can't cause a reload loop).
+window.addEventListener('vite:preloadError', () => {
+  try {
+    const last = Number(sessionStorage.getItem('chunk-reload-at') || 0)
+    if (Date.now() - last < 10_000) return
+    sessionStorage.setItem('chunk-reload-at', String(Date.now()))
+  } catch {
+    return
+  }
+  window.location.reload()
+})
+
+const AccountLayout = lazyPage(() => import('./layouts/AccountLayout'), 'AccountLayout')
+const AdminLayout = lazyPage(() => import('./layouts/AdminLayout'), 'AdminLayout')
+const AccountAddressesPage = lazyPage(() => import('./pages/account/AccountAddressesPage'), 'AccountAddressesPage')
+const AccountChangePasswordPage = lazyPage(() => import('./pages/account/AccountChangePasswordPage'), 'AccountChangePasswordPage')
+const AccountFavoritesPage = lazyPage(() => import('./pages/account/AccountFavoritesPage'), 'AccountFavoritesPage')
+const AccountInvoicesPage = lazyPage(() => import('./pages/account/AccountInvoicesPage'), 'AccountInvoicesPage')
+const AccountOrderDetailPage = lazyPage(() => import('./pages/account/AccountOrderDetailPage'), 'AccountOrderDetailPage')
+const AccountOrdersPage = lazyPage(() => import('./pages/account/AccountOrdersPage'), 'AccountOrdersPage')
+const AccountProfilePage = lazyPage(() => import('./pages/account/AccountProfilePage'), 'AccountProfilePage')
+const AdminBackupsPage = lazyPage(() => import('./pages/admin/AdminBackupsPage'), 'AdminBackupsPage')
+const AdminChatPage = lazyPage(() => import('./pages/admin/AdminChatPage'), 'AdminChatPage')
+const AdminCustomerDetailPage = lazyPage(() => import('./pages/admin/AdminCustomerDetailPage'), 'AdminCustomerDetailPage')
+const AdminCustomersPage = lazyPage(() => import('./pages/admin/AdminCustomersPage'), 'AdminCustomersPage')
+const AdminDesignsPage = lazyPage(() => import('./pages/admin/AdminDesignsPage'), 'AdminDesignsPage')
+const AdminDashboardPage = lazyPage(() => import('./pages/admin/AdminDashboardPage'), 'AdminDashboardPage')
+const AdminNotificationsPage = lazyPage(() => import('./pages/admin/AdminNotificationsPage'), 'AdminNotificationsPage')
+const AdminPigeonExpressPage = lazyPage(() => import('./pages/admin/AdminPigeonExpressPage'), 'AdminPigeonExpressPage')
+const AdminProductsPage = lazyPage(() => import('./pages/admin/AdminProductsPage'), 'AdminProductsPage')
+const AdminCouponsPage = lazyPage(() => import('./pages/admin/AdminCouponsPage'), 'AdminCouponsPage')
+const AdminPromotionsPage = lazyPage(() => import('./pages/admin/AdminPromotionsPage'), 'AdminPromotionsPage')
+const CheckoutPage = lazyPage(() => import('./pages/CheckoutPage'), 'CheckoutPage')
 
 export const router = createBrowserRouter([
   {
@@ -87,6 +117,7 @@ export const router = createBrowserRouter([
           { path: 'password', element: <AccountChangePasswordPage /> },
         ],
       },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
   {

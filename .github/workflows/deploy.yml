@@ -10,55 +10,43 @@ on:
 
 jobs:
   backend-test:
-    runs-on: ubuntu-latest
+    # Runs on the office runner (free) inside a throwaway container, so CI
+    # never uses GitHub-hosted Actions minutes. Fork PRs are skipped: they
+    # would run untrusted code on the office machine.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: self-hosted
+    timeout-minutes: 25
     steps:
+      # Own sub-folder so the deploy checkout (.env, media/) in the workspace
+      # root is never touched; the action only cleans inside this folder.
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
-      - name: Install dependencies
-        working-directory: backend
-        run: pip install -r requirements.txt
-      - name: Lint (ruff)
-        working-directory: backend
-        run: python -m ruff check .
-      - name: Format check (black)
-        working-directory: backend
-        run: python -m black --check .
-      - name: Django system check
-        working-directory: backend
-        run: python manage.py check
-      - name: No missing migrations
-        working-directory: backend
-        run: python manage.py makemigrations --check --dry-run
-      - name: Test
-        working-directory: backend
-        run: python -m pytest -q
+          path: ci-backend-test
+      - name: Run checks in python:3.12
+        shell: powershell -ExecutionPolicy Bypass -Command ". '{0}'"
+        run: |
+          docker run --rm -v "${PWD}/ci-backend-test:/src:ro" -v broffice-pip-cache:/root/.cache/pip -v /work --memory 2g --cpus 2 python:3.12 bash -c "tr -d '\r' < /src/scripts/ci-backend.sh | bash"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   frontend-test:
-    runs-on: ubuntu-latest
+    # Runs on the office runner (free) inside a throwaway container, so CI
+    # never uses GitHub-hosted Actions minutes. Fork PRs are skipped: they
+    # would run untrusted code on the office machine.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: self-hosted
+    timeout-minutes: 25
     steps:
+      # Own sub-folder so the deploy checkout (.env, media/) in the workspace
+      # root is never touched; the action only cleans inside this folder.
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
         with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install dependencies
-        working-directory: frontend
-        run: npm ci
-      - name: Lint (eslint)
-        working-directory: frontend
-        run: npx eslint src/
-      - name: Type check
-        working-directory: frontend
-        run: npx tsc --noEmit
-      - name: Test
-        working-directory: frontend
-        run: npm run test
-      - name: Build
-        working-directory: frontend
-        run: npm run build
+          path: ci-frontend-test
+      - name: Run checks in node:22
+        shell: powershell -ExecutionPolicy Bypass -Command ". '{0}'"
+        run: |
+          docker run --rm -v "${PWD}/ci-frontend-test:/src:ro" -v broffice-npm-cache:/root/.npm -v /work --memory 2g --cpus 2 node:22 bash -c "tr -d '\r' < /src/scripts/ci-frontend.sh | bash"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 
   # Runs on the client's own machine (a self-hosted GitHub Actions runner
   # installed there — see docs/DEPLOYMENT.md) rather than GitHub's
@@ -70,6 +58,7 @@ jobs:
   # self-hosted runner: registered via the GitHub API, confirmed it comes
   # online and GitHub actually dispatches a queued job to it, not just
   # that the workflow YAML parses.
+
   deploy:
     needs: [backend-test, frontend-test]
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'

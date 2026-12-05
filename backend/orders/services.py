@@ -157,11 +157,17 @@ def get_invoice_pdf_bytes(invoice: Invoice) -> bytes:
     downloads (or resending the email) reuse the cached file instead of
     re-rendering the same immutable snapshot every time."""
     if invoice.pdf_file:
-        invoice.pdf_file.open("rb")
         try:
-            return invoice.pdf_file.read()
-        finally:
-            invoice.pdf_file.close()
+            invoice.pdf_file.open("rb")
+        except FileNotFoundError:
+            # Cached copy missing (e.g. not moved to PRIVATE_MEDIA_ROOT by
+            # orders 0021): the invoice is an immutable snapshot, re-render it.
+            pass
+        else:
+            try:
+                return invoice.pdf_file.read()
+            finally:
+                invoice.pdf_file.close()
     pdf_bytes = generate_invoice_pdf(invoice)
     invoice.pdf_file.save(f"{invoice.number}.pdf", ContentFile(pdf_bytes), save=True)
     return pdf_bytes
@@ -1371,7 +1377,6 @@ def create_order(
     company_vat_number="",
     company_address="",
     company_mol="",
-    prices_include_vat=True,
 ) -> Order:
     is_authenticated = user is not None and user.is_authenticated
 
@@ -1470,9 +1475,10 @@ def create_order(
         shipping_cost_bgn=shipping_cost,
         # Snapshot now, frozen forever — later VAT_RATE_PERCENT changes never
         # touch existing orders (recalc_order_total reuses this, not settings).
-        # The customer's "Цени без ДДС"/"Цени с ДДС" choice at checkout
-        # decides it: ordered without VAT → products carry no VAT (0%).
-        vat_rate_percent=settings.VAT_RATE_PERCENT if prices_include_vat else 0,
+        # Always the full rate: every order is placed with VAT. The rate was
+        # once taken from the client's prices_include_vat flag, which let any
+        # API caller pay 20% less and get a 0%-VAT invoice.
+        vat_rate_percent=settings.VAT_RATE_PERCENT,
     )
 
     # Fetched once for the whole order, not once per line item — same N+1

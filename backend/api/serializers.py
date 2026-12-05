@@ -3,6 +3,7 @@ from decimal import ROUND_DOWN, Decimal
 
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.urls import reverse
 from django.utils.text import slugify
 from rest_framework import serializers
 
@@ -693,10 +694,8 @@ class OrderCreateSerializer(serializers.Serializer):
     delivery_address_line = serializers.CharField(
         required=False, allow_blank=True, default=""
     )
-    # The checkout's "Цени без ДДС"/"Цени с ДДС" choice — False orders the
-    # products without VAT (see create_order). When a client doesn't send it
-    # (e.g. a checkout tab still running an older build), OrderCreateView
-    # falls back to the site's default display mode, settings.PRICES_INCLUDE_VAT.
+    # Still accepted (the checkout sends it) but ignored: every order is
+    # charged VAT server-side, so a client can't drop it (see create_order).
     prices_include_vat = serializers.BooleanField(required=False)
     delivery_city = serializers.CharField(required=False, allow_blank=True, default="")
     delivery_post_code = serializers.CharField(
@@ -832,6 +831,16 @@ class OrderCreateSerializer(serializers.Serializer):
 
 
 class InvoiceSerializer(serializers.ModelSerializer):
+    # The PDF sits in private storage (no public URL), so this points at the
+    # view that checks who is asking; admins get their own (profit) variant.
+    pdf_file = serializers.SerializerMethodField()
+
+    def get_pdf_file(self, obj):
+        request = self.context.get("request")
+        admin = request is not None and is_admin_user(request.user)
+        name = "admin-order-invoice" if admin else "my-order-invoice"
+        return reverse(name, kwargs={"number": obj.order.number})
+
     class Meta:
         model = Invoice
         fields = ("id", "number", "issued_at", "pdf_file")
@@ -848,6 +857,26 @@ class OrderSerializer(serializers.ModelSerializer):
     username = serializers.SerializerMethodField()
     total_profit_bgn = serializers.SerializerMethodField()
     pigeon_express_suggested_weight_kg = serializers.SerializerMethodField()
+    # Labels sit in private storage: admins get the download endpoint,
+    # everyone else nothing (there is no customer label endpoint).
+    speedy_label_pdf = serializers.SerializerMethodField()
+    pigeon_express_label_pdf = serializers.SerializerMethodField()
+
+    def _admin_label_url(self, obj, label, url_name):
+        request = self.context.get("request")
+        if label and request is not None and is_admin_user(request.user):
+            return reverse(url_name, kwargs={"number": obj.number})
+        return None
+
+    def get_speedy_label_pdf(self, obj):
+        return self._admin_label_url(
+            obj, obj.speedy_label_pdf, "admin-order-speedy-label"
+        )
+
+    def get_pigeon_express_label_pdf(self, obj):
+        return self._admin_label_url(
+            obj, obj.pigeon_express_label_pdf, "admin-order-pigeon-express-label"
+        )
 
     def get_username(self, obj):
         return obj.user.username if obj.user_id else None

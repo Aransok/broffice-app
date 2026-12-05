@@ -164,6 +164,14 @@ STATIC_ROOT = PROJECT_ROOT / "static"
 MEDIA_URL = "/media/"
 _media = (os.getenv("MEDIA_ROOT") or "").strip()
 MEDIA_ROOT = Path(_media) if _media else (PROJECT_ROOT / "media")
+# Invoices and shipping labels (customer names/addresses). Kept beside, never
+# inside, MEDIA_ROOT: Caddy serves all of media/ publicly at /media/*, while
+# these are only streamed by the owner/admin views. Next to MEDIA_ROOT so the
+# container gets /app/private_media without a new env var.
+_private_media = (os.getenv("PRIVATE_MEDIA_ROOT") or "").strip()
+PRIVATE_MEDIA_ROOT = (
+    Path(_private_media) if _private_media else (MEDIA_ROOT.parent / "private_media")
+)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -185,9 +193,11 @@ if not DEBUG:
     }
 
 REST_FRAMEWORK = {
+    # Session only: BasicAuthentication let any API endpoint check a
+    # username/password, so password guessing skipped the "auth" throttle
+    # that guards the login view. Nothing (frontend or tests) uses it.
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
-        "rest_framework.authentication.BasicAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.AllowAny",
@@ -210,6 +220,10 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "auth": "10/min",
+        # Coupon code guessing, contact-form spam, order-creation flooding.
+        "coupon": "10/min",
+        "contact": "5/hour",
+        "order_create": "100/hour",
     },
 }
 

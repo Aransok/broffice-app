@@ -57,6 +57,9 @@ services:
       MEDIA_ROOT: /app/media
     volumes:
       - ./media:/app/media
+      # Invoices/labels: deliberately NOT mounted into the frontend (Caddy),
+      # so nothing can serve them; only Django streams them (owner/admin).
+      - ./private_media:/app/private_media
       # PROJECT_ROOT (config/settings.py) resolves to the container root here,
       # not /app — only backend/'s own contents get COPY'd into /app (see
       # backend/Dockerfile), so BASE_DIR.parent lands one level above that.
@@ -95,6 +98,7 @@ services:
       MEDIA_ROOT: /app/media
     volumes:
       - ./media:/app/media
+      - ./private_media:/app/private_media
     depends_on:
       postgres:
         condition: service_healthy
@@ -117,6 +121,7 @@ services:
       MEDIA_ROOT: /app/media
     volumes:
       - ./media:/app/media
+      - ./private_media:/app/private_media
     depends_on:
       postgres:
         condition: service_healthy

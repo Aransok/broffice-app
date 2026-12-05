@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.http import HttpResponse
 from django.template.loader import render_to_string
-from django.utils import timezone
+from django.views.decorators.cache import cache_page
 from django.views.decorators.http import require_GET
 
 from categories.models import Category
@@ -34,11 +34,11 @@ DISALLOWED_PATHS = [
     "/register",
     "/forgot-password",
     "/reset-password",
-    "/search",
 ]
 
 
 @require_GET
+@cache_page(60 * 60)
 def robots_txt(request):
     base = settings.FRONTEND_BASE_URL.rstrip("/")
     lines = ["User-agent: *"]
@@ -48,6 +48,7 @@ def robots_txt(request):
 
 
 @require_GET
+@cache_page(60 * 60)
 def llms_txt(request):
     base = settings.FRONTEND_BASE_URL.rstrip("/")
     content = render_to_string(
@@ -66,12 +67,12 @@ def llms_txt(request):
 
 
 @require_GET
+@cache_page(60 * 60)
 def sitemap_xml(request):
     base = settings.FRONTEND_BASE_URL.rstrip("/")
-    today = timezone.now().date().isoformat()
 
     urls = [
-        {"loc": f"{base}{path}", "lastmod": today, "changefreq": freq, "priority": pri}
+        {"loc": f"{base}{path}", "changefreq": freq, "priority": pri}
         for path, freq, pri in STATIC_ROUTES
     ]
 

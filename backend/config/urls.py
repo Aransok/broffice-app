@@ -3,7 +3,10 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from common.admin_throttle import throttle_admin_login
 from seo import views as seo_views
+
+admin.site.login = throttle_admin_login(admin.site.login)
 
 urlpatterns = [
     path("django-admin/", admin.site.urls),

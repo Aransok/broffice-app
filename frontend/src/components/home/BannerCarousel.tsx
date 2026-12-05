@@ -96,6 +96,7 @@ function ProductArt({
   fallback,
   accent,
   active,
+  priority,
 }: {
   images: string[]
   /** The pictures are plain photos, not cut-outs (see subject_photo). */
@@ -103,7 +104,10 @@ function ProductArt({
   fallback: string | null
   accent: string
   active: boolean
+  /** First slide: the LCP image, so fetch it ahead of everything else. */
+  priority: boolean
 }) {
+  const fetchPriority = priority ? 'high' : undefined
   const zoom = `transition-transform duration-[6000ms] ease-out ${active ? 'scale-105' : 'scale-100'}`
   const glow = (
     <span
@@ -121,6 +125,7 @@ function ProductArt({
         {glow}
         <span className="relative h-[86%] w-[86%] overflow-hidden rounded-[22px] bg-white shadow-[0_24px_50px_rgba(0,0,0,0.4)]">
           <img
+            fetchPriority={fetchPriority}
             src={images[0]}
             alt=""
             className={`absolute inset-0 h-full w-full object-contain p-[6%] ${zoom}`}
@@ -136,6 +141,7 @@ function ProductArt({
       <div className="relative h-full w-full">
         {glow}
         <img
+          fetchPriority={fetchPriority}
           src={images[0]}
           alt=""
           className={`absolute inset-[6%] h-[88%] w-[88%] object-contain drop-shadow-[0_18px_22px_rgba(0,0,0,0.45)] ${zoom}`}
@@ -169,10 +175,11 @@ function ProductArt({
               >
                 {isPhoto ? (
                   <span className="aspect-square w-full overflow-hidden rounded-2xl bg-white shadow-[0_14px_30px_rgba(0,0,0,0.35)]">
-                    <img src={src} alt="" className="h-full w-full object-contain p-2" />
+                    <img fetchPriority={fetchPriority} src={src} alt="" className="h-full w-full object-contain p-2" />
                   </span>
                 ) : (
                   <img
+                    fetchPriority={fetchPriority}
                     src={src}
                     alt=""
                     className="max-h-full max-w-full object-contain drop-shadow-[0_18px_20px_rgba(0,0,0,0.45)]"
@@ -192,6 +199,7 @@ function ProductArt({
     return (
       <span className="relative h-[78%] w-[88%] overflow-hidden rounded-[22px] bg-white shadow-[0_24px_50px_rgba(0,0,0,0.4)]">
         <img
+          fetchPriority={fetchPriority}
           src={fallback}
           alt=""
           className={`absolute inset-0 h-full w-full object-contain p-4 ${zoom}`}
@@ -215,10 +223,12 @@ function Slide({
   banner,
   palette,
   active,
+  priority,
 }: {
   banner: BannerEntry
   palette: [string, string, number]
   active: boolean
+  priority: boolean
 }) {
   const countdown = useCountdown(banner.ends_at)
   const [dark, accent] = palette
@@ -299,6 +309,7 @@ function Slide({
           fallback={fallback}
           accent={accent}
           active={active}
+          priority={priority}
         />
       </div>
     </Link>
@@ -362,6 +373,7 @@ export function BannerCarousel() {
           banner={banner}
           palette={palettes[index]}
           active={index === activeIndex}
+          priority={index === 0}
         />
       ))}
 

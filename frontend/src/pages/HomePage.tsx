@@ -22,6 +22,7 @@ const HOME_JSON_LD = [
     '@type': 'Organization',
     name: 'BRoffice',
     url: window.location.origin,
+    logo: `${window.location.origin}/web-app-manifest-512x512.png`,
   },
   {
     '@context': 'https://schema.org',
@@ -73,6 +74,11 @@ export function HomePage() {
       />
       {isError && <p className="text-red-600">Продуктите не могат да бъдат заредени в момента.</p>}
 
+      {/* Intro designs render their own <h1>; classic designs have no visible
+          heading, so give the page exactly one for crawlers/screen readers. */}
+      {!INTRO_DESIGNS.includes(preset) && (
+        <h1 className="sr-only">BRoffice - онлайн магазин за офис консумативи</h1>
+      )}
       {preset === 'fresh' && <FreshHomeIntro />}
       {isBoldFamily(preset) && <BoldHomeIntro />}
       {preset === 'paper' && <PaperHomeIntro />}

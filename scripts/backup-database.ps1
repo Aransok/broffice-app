@@ -83,6 +83,14 @@ if (Test-Path $mediaPath) {
     Write-Host "No media/ folder found - skipping (nothing uploaded yet)." -ForegroundColor Yellow
 }
 
+# Invoices and shipping labels (kept out of media/ so Caddy never serves them).
+$privateMediaPath = Join-Path $DeployDir "private_media"
+if (Test-Path $privateMediaPath) {
+    Write-Host "=== Backing up private_media/ to $dest\private_media.zip ===" -ForegroundColor Cyan
+    Compress-Archive -Path $privateMediaPath -DestinationPath (Join-Path $dest "private_media.zip") -Force
+    Write-Host "Private media backed up." -ForegroundColor Green
+}
+
 Write-Host "=== Pruning backups older than $RetentionDays days ===" -ForegroundColor Cyan
 $cutoff = (Get-Date).AddDays(-$RetentionDays)
 Get-ChildItem $BackupRoot -Directory -ErrorAction SilentlyContinue |

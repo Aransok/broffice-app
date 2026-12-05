@@ -51,3 +51,7 @@ scripts/post-deploy-setup.ps1
 docs/ADMIN_CREDENTIALS.txt
 docs/discovery/
 docs/tasks/
+
+# Invoices/labels (PrivateMediaStorage), never served or committed
+private_media/**
+!private_media/.gitkeep

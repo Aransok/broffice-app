@@ -1,4 +1,5 @@
 import logging
+from html import escape
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -51,7 +52,7 @@ def request_password_reset(email: str) -> None:
               ограничено време и само за еднократна употреба.
             </p>
             <p style="text-align:center;margin:0 0 20px;">
-              <a href="{link}" style="background:{BRAND_BLUE};color:#ffffff;text-decoration:none;
+              <a href="{escape(link)}" style="background:{BRAND_BLUE};color:#ffffff;text-decoration:none;
                 padding:12px 28px;border-radius:8px;font-weight:600;display:inline-block;">
                 Задайте нова парола
               </a>

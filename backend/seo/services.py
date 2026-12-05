@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from django.conf import settings
 
+from common.currency import bgn_to_eur
 from pricing.services import get_effective_price
 from promotions.services import get_active_promotions
 
@@ -47,6 +48,28 @@ def _lookup(entity_type: str, entity_id) -> SEO | None:
 def _truncate(text: str, limit: int = 300) -> str:
     text = " ".join((text or "").split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _breadcrumb(items) -> dict:
+    """items: [(name, absolute_url)], Home is prepended."""
+    items = [("Начало", _absolute_url("/")), *items]
+    return {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": i, "name": name, "item": url}
+            for i, (name, url) in enumerate(items, 1)
+        ],
+    }
+
+
+def _category_trail(category) -> list:
+    trail, seen = [], set()
+    while category is not None and category.id not in seen:  # seen: cycle guard
+        seen.add(category.id)
+        trail.append((category.name, _absolute_url(f"/category/{category.slug}")))
+        category = category.parent
+    return trail[::-1]
 
 
 def build_product_seo(product) -> dict:
@@ -90,8 +113,11 @@ def build_product_seo(product) -> dict:
         json_ld["offers"] = {
             "@type": "Offer",
             "url": canonical,
-            "priceCurrency": product.currency or "BGN",
-            "price": str(price),
+            # Same derivation as the frontend (api/pricing.ts): EUR from the
+            # BGN price via the fixed peg, never the stored price_eur field.
+            "priceCurrency": "EUR",
+            "price": str(bgn_to_eur(price)),
+            "itemCondition": "https://schema.org/NewCondition",
             "availability": (
                 "https://schema.org/InStock"
                 if product.availability == "in_stock"
@@ -113,7 +139,12 @@ def build_product_seo(product) -> dict:
             "og:site_name": SITE_NAME,
             **({"og:image": image_urls[0]} if image_urls else {}),
         },
-        "json_ld": [json_ld],
+        "json_ld": [
+            json_ld,
+            _breadcrumb(
+                [*_category_trail(product.category), (product.name, canonical)]
+            ),
+        ],
     }
 
 
@@ -191,5 +222,5 @@ def build_category_seo(category) -> dict:
             "og:site_name": SITE_NAME,
             **({"og:image": image_url} if image_url else {}),
         },
-        "json_ld": [json_ld],
+        "json_ld": [json_ld, _breadcrumb(_category_trail(category))],
     }

@@ -44,6 +44,7 @@ export function ProductPage() {
   if (isError || !product) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-8">
+        <Seo title="Продуктът не е намерен | BRoffice" robots="noindex, follow" />
         <p className="text-red-600">Продуктът не е намерен.</p>
       </div>
     )
@@ -82,6 +83,7 @@ export function ProductPage() {
               <img
                 src={mainImageUrl}
                 alt={product.name}
+                fetchPriority="high"
                 className="h-full w-full object-contain p-6"
               />
             ) : (
@@ -106,7 +108,12 @@ export function ProductPage() {
                         : 'h-16 w-16 rounded-ui border border-slate-200 p-1'
                     }
                   >
-                    <img src={thumbUrl} alt="" className="h-full w-full object-contain" />
+                    <img
+                      src={thumbUrl}
+                      alt={`${product.name} - снимка ${index + 1}`}
+                      loading="lazy"
+                      className="h-full w-full object-contain"
+                    />
                   </button>
                 )
               })}

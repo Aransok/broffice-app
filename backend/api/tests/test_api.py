@@ -1,10 +1,13 @@
 from contextlib import contextmanager
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 from urllib.parse import unquote
 
 import pytest
 from django.contrib.auth.models import User
+from django.core.files.base import ContentFile
+from django.test import Client
 from rest_framework.test import APIClient
 
 from categories.models import Category
@@ -191,6 +194,40 @@ def test_contact_form_requires_valid_fields(api_client):
         "/api/v1/contact/", {"name": "", "email": "not-an-email", "message": ""}
     )
     assert resp.status_code == 400
+
+
+@pytest.mark.django_db
+def test_contact_form_escapes_html_in_email(api_client, mailoutbox):
+    resp = api_client.post(
+        "/api/v1/contact/",
+        {
+            "name": '<a href="https://evil.example">Click</a>',
+            "email": "ivan@example.com",
+            "message": "<script>x</script>\nline2",
+        },
+    )
+    assert resp.status_code == 200
+    html_body = mailoutbox[0].alternatives[0][0]
+    assert '<a href="https://evil.example">' not in html_body
+    assert "&lt;a href=&quot;https://evil.example&quot;&gt;" in html_body
+    assert "&lt;script&gt;x&lt;/script&gt;<br>line2" in html_body
+
+
+@pytest.mark.django_db
+def test_contact_form_is_throttled(api_client, mailoutbox):
+    payload = {"name": "Иван", "email": "ivan@example.com", "message": "Здравейте"}
+    for _ in range(5):
+        assert api_client.post("/api/v1/contact/", payload).status_code == 200
+    assert api_client.post("/api/v1/contact/", payload).status_code == 429
+
+
+@pytest.mark.django_db
+def test_coupon_validate_is_throttled(api_client):
+    for _ in range(10):
+        resp = api_client.post("/api/v1/coupons/validate/", {"code": "NOPE"})
+        assert resp.status_code == 400
+    resp = api_client.post("/api/v1/coupons/validate/", {"code": "NOPE"})
+    assert resp.status_code == 429
 
 
 @pytest.mark.django_db
@@ -2155,6 +2192,83 @@ def test_invoice_pdf_download_customer_and_admin(
 
 
 @pytest.mark.django_db
+def test_invoice_and_label_files_are_private(
+    api_client, admin_user, sample_product, settings
+):
+    owner = User.objects.create_user(username="private-owner", password="pass12345")
+    api_client.force_authenticate(user=owner)
+    resp = api_client.post(
+        "/api/v1/orders/",
+        {
+            "customer_email": "private@example.com",
+            "items": [{"product_external_id": "272", "quantity": 1}],
+        },
+        format="json",
+    )
+    number = resp.data["number"]
+    api_client.force_authenticate(user=admin_user)
+    api_client.post(f"/api/v1/admin/orders/{number}/confirm/")
+    api_client.force_authenticate(user=owner)
+    assert api_client.get(f"/api/v1/my-orders/{number}/invoice/").status_code == 200
+
+    order = Order.objects.get(number=number)
+    order.speedy_label_pdf.save("W1.pdf", ContentFile(b"%PDF label"))
+    # Only under PRIVATE_MEDIA_ROOT (never in the Caddy-served media/), and
+    # no public URL exists for them at all.
+    for file in (order.invoice.pdf_file, order.speedy_label_pdf):
+        assert Path(file.path).is_relative_to(Path(settings.PRIVATE_MEDIA_ROOT))
+        assert not Path(file.path).is_relative_to(Path(settings.MEDIA_ROOT))
+        with pytest.raises(ValueError):
+            file.url  # noqa: B018
+
+    # Serializers point at the permission-checked views, not at files.
+    mine = api_client.get(f"/api/v1/my-orders/{number}/").data
+    assert mine["invoice"]["pdf_file"] == f"/api/v1/my-orders/{number}/invoice/"
+    assert mine["speedy_label_pdf"] is None  # no customer label endpoint
+
+    api_client.force_authenticate(user=admin_user)
+    data = api_client.get(f"/api/v1/admin/orders/{number}/").data
+    assert data["invoice"]["pdf_file"] == f"/api/v1/admin/orders/{number}/invoice/"
+    assert data["speedy_label_pdf"] == f"/api/v1/admin/orders/{number}/speedy-label/"
+    assert data["pigeon_express_label_pdf"] is None
+    assert api_client.get(data["speedy_label_pdf"]).content == b"%PDF label"
+
+    # Django admin pages still open (its file widget would need a URL).
+    django_admin = Client()
+    django_admin.force_login(admin_user)
+    for url in (
+        f"/django-admin/orders/order/{order.pk}/change/",
+        f"/django-admin/orders/invoice/{order.invoice.pk}/change/",
+    ):
+        assert django_admin.get(url).status_code == 200
+
+
+@pytest.mark.django_db
+def test_invoice_pdf_is_rerendered_when_cached_file_is_missing(
+    api_client, admin_user, sample_product
+):
+    # e.g. a file orders 0021 could not move to PRIVATE_MEDIA_ROOT.
+    api_client.force_authenticate(user=admin_user)
+    resp = api_client.post(
+        "/api/v1/orders/",
+        {
+            "customer_email": "lost@example.com",
+            "items": [{"product_external_id": "272", "quantity": 1}],
+        },
+        format="json",
+    )
+    number = resp.data["number"]
+    api_client.post(f"/api/v1/admin/orders/{number}/confirm/")
+    invoice = Order.objects.get(number=number).invoice
+    invoice.pdf_file.name = "invoices/gone.pdf"
+    invoice.save(update_fields=["pdf_file"])
+
+    resp = api_client.get(f"/api/v1/my-orders/{number}/invoice/")
+    assert resp.status_code == 200
+    assert resp.content[:4] == b"%PDF"
+
+
+@pytest.mark.django_db
 def test_invoice_pdf_download_requires_owner(api_client, admin_user, sample_product):
     owner = User.objects.create_user(username="pdf-owner", password="pass12345")
     stranger = User.objects.create_user(username="pdf-stranger", password="pass12345")
@@ -3305,9 +3419,9 @@ def test_login_endpoint_is_rate_limited(api_client):
 
 
 @pytest.mark.django_db
-def test_order_placed_without_vat_charges_products_without_vat(
-    api_client, sample_product, settings
-):
+def test_order_client_cannot_drop_vat(api_client, sample_product, settings):
+    # prices_include_vat=False used to place a 0%-VAT order (20% cheaper,
+    # invoice without VAT). Now it's ignored: VAT is always charged.
     settings.PIGEON_EXPRESS_PICKUP_OFFICE_ID = "1001"
     with mock_pigeon_express_client(
         get_office={"id": "125", "name": "Офис Пловдив"},
@@ -3326,20 +3440,17 @@ def test_order_placed_without_vat_charges_products_without_vat(
         )
     assert resp.status_code == 201
     order = Order.objects.get(number=resp.data["number"])
-    # "Цени без ДДС" at checkout: no VAT on products; shipping is paid to
-    # the courier, not part of the total.
-    assert order.vat_rate_percent == 0
-    assert order.vat_amount_bgn == 0
-    assert order.total_bgn == order.subtotal_bgn
+    assert order.vat_rate_percent == settings.VAT_RATE_PERCENT
+    assert order.vat_amount_bgn > 0
+    assert order.total_bgn > order.subtotal_bgn
 
 
 @pytest.mark.django_db
-def test_order_without_vat_choice_follows_site_default(
+def test_order_without_vat_choice_still_charges_vat(
     api_client, sample_product, settings
 ):
-    # A checkout tab still running an older build sends no choice — it gets
-    # the site's default display mode, not VAT by surprise.
-    for default, expected_rate in ((False, 0), (True, settings.VAT_RATE_PERCENT)):
+    # No flag sent: VAT regardless of the site's display default.
+    for default in (False, True):
         settings.PRICES_INCLUDE_VAT = default
         resp = api_client.post(
             "/api/v1/orders/",
@@ -3351,7 +3462,7 @@ def test_order_without_vat_choice_follows_site_default(
         )
         assert resp.status_code == 201
         order = Order.objects.get(number=resp.data["number"])
-        assert order.vat_rate_percent == expected_rate
+        assert order.vat_rate_percent == settings.VAT_RATE_PERCENT
 
 
 def _create_pigeon_express_order(api_client, reference_number):

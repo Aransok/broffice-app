@@ -12,9 +12,15 @@ def resolve_media_path(image_path: str) -> Path | None:
     if not image_path:
         return None
     if image_path.startswith(("products/", "categories/", "brands/")):
-        candidate = Path(settings.MEDIA_ROOT) / image_path
+        root = Path(settings.MEDIA_ROOT)
+        candidate = root / image_path
     elif settings.HTTRACK_ROOT:
-        candidate = Path(settings.HTTRACK_ROOT) / image_path.lstrip("/")
+        root = Path(settings.HTTRACK_ROOT)
+        candidate = root / image_path.lstrip("/")
     else:
+        return None
+    # The path comes from the DB: refuse "../" (or absolute-path) escapes
+    # out of the root so it can never read arbitrary files off the disk.
+    if not candidate.resolve().is_relative_to(root.resolve()):
         return None
     return candidate if candidate.exists() and candidate.is_file() else None
