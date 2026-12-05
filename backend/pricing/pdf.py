@@ -187,6 +187,8 @@ def _promotion_target(promotion: Promotion) -> str:
     if promotion.scope == Promotion.SCOPE_CATEGORY and promotion.category:
         return f"Категория: {promotion.category.name}"
     if promotion.scope == Promotion.SCOPE_BRAND and promotion.brand:
+        if promotion.category:
+            return f"Марка: {promotion.brand.name}, категория {promotion.category.name}"
         return f"Марка: {promotion.brand.name}"
     return "Всички продукти"
 

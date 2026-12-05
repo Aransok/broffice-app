@@ -1,7 +1,7 @@
 import { type FormEvent, useMemo, useState } from 'react'
 import { AdminCategoryPicker } from '../../components/admin/AdminCategoryPicker'
 import { AdminProductPicker } from '../../components/admin/AdminProductPicker'
-import { AdminBrandSelect } from '../../components/admin/AdminBrandSelect'
+import { AdminBrandSelect, BrandCategoryLimit } from '../../components/admin/AdminBrandSelect'
 import {
   type AdminUserResult,
   type Promotion,
@@ -84,7 +84,10 @@ function PromotionsTable({
                 <span className="block text-xs text-slate-700">{promo.category_name}</span>
               )}
               {promo.scope === 'brand' && promo.brand_name && (
-                <span className="block text-xs text-slate-700">{promo.brand_name}</span>
+                <span className="block text-xs text-slate-700">
+                  {promo.brand_name}
+                  {promo.category_name && ` · само ${promo.category_name}`}
+                </span>
               )}
               {promo.scope === 'product' && promo.product_name && (
                 <span className="block text-xs text-slate-700">
@@ -231,7 +234,10 @@ export function AdminPromotionsPage() {
         value: form.discount_type === 'flat' ? eurToBgn(form.value) : form.value,
         max_quantity: form.maxQuantity ? Number(form.maxQuantity) : null,
         scope: form.scope,
-        category: form.scope === 'category' ? form.category || null : null,
+        // Category also limits a brand promotion (that brand only in this
+        // category and its subcategories); empty = the whole brand.
+        category:
+          form.scope === 'category' || form.scope === 'brand' ? form.category || null : null,
         product: form.scope === 'product' ? form.productId || null : null,
         brand: form.scope === 'brand' ? form.brand || null : null,
         user: form.userId ? Number(form.userId) : null,
@@ -349,10 +355,16 @@ export function AdminPromotionsPage() {
         </select>
 
         {form.scope === 'brand' && (
-          <AdminBrandSelect
-            value={form.brand}
-            onChange={(brandId) => setForm((prev) => ({ ...prev, brand: brandId }))}
-          />
+          <>
+            <AdminBrandSelect
+              value={form.brand}
+              onChange={(brandId) => setForm((prev) => ({ ...prev, brand: brandId }))}
+            />
+            <BrandCategoryLimit
+              value={form.category}
+              onChange={(categoryId) => setForm((prev) => ({ ...prev, category: categoryId }))}
+            />
+          </>
         )}
 
         {form.scope === 'category' && (

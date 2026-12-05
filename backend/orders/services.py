@@ -240,6 +240,10 @@ def _build_customer_promo_note(order: Order) -> str | None:
         discount_text = f"-{promo.value} лв."
     if promo.product_id:
         scope_text = f" на {promo.product.name}"
+    elif promo.brand_id:
+        scope_text = f" на марка {promo.brand.name}" + (
+            f" в категория {promo.category.name}" if promo.category_id else ""
+        )
     elif promo.category_id:
         scope_text = f" на категория {promo.category.name}"
     else:

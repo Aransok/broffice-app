@@ -30,7 +30,9 @@ class Promotion(TimeStampedModel, SoftStatusModel):
     SCOPE_GLOBAL = "global"
     # Every product of one brand (e.g. -10% on all Bic), for everyone or,
     # with `user` set, for one client - same independent audience rule as
-    # every other scope.
+    # every other scope. With `category` also set, only that brand's
+    # products in that category and its subcategories (e.g. Bic, but only
+    # pens).
     SCOPE_BRAND = "brand"
     SCOPE_CHOICES = [
         (SCOPE_PRODUCT, "Product"),
