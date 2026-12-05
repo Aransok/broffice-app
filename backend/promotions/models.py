@@ -28,10 +28,15 @@ class Promotion(TimeStampedModel, SoftStatusModel):
     SCOPE_PRODUCT = "product"
     SCOPE_CATEGORY = "category"
     SCOPE_GLOBAL = "global"
+    # Every product of one brand (e.g. -10% on all Bic), for everyone or,
+    # with `user` set, for one client - same independent audience rule as
+    # every other scope.
+    SCOPE_BRAND = "brand"
     SCOPE_CHOICES = [
         (SCOPE_PRODUCT, "Product"),
         (SCOPE_CATEGORY, "Category"),
         (SCOPE_GLOBAL, "Global"),
+        (SCOPE_BRAND, "Brand"),
     ]
 
     name = models.CharField(max_length=255)
@@ -63,6 +68,13 @@ class Promotion(TimeStampedModel, SoftStatusModel):
     )
     category = models.ForeignKey(
         "categories.Category",
+        null=True,
+        blank=True,
+        related_name="promotions",
+        on_delete=models.CASCADE,
+    )
+    brand = models.ForeignKey(
+        "brands.Brand",
         null=True,
         blank=True,
         related_name="promotions",

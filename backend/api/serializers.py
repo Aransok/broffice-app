@@ -958,6 +958,9 @@ class PromotionSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(
         source="category.name", read_only=True, default=None
     )
+    brand_name = serializers.CharField(
+        source="brand.name", read_only=True, default=None
+    )
 
     def get_product_number(self, obj):
         # Same "one number everywhere" concept as product cards/cart/orders
@@ -986,6 +989,9 @@ class PromotionSerializer(serializers.ModelSerializer):
             "discount_type", getattr(self.instance, "discount_type", None)
         )
         value = attrs.get("value", getattr(self.instance, "value", None))
+        brand = attrs.get("brand", getattr(self.instance, "brand", None))
+        if scope == Promotion.SCOPE_BRAND and brand is None:
+            raise serializers.ValidationError({"brand": "Изберете марка."})
         if discount_type == Promotion.TYPE_COST_PLUS:
             # A markup on cost can't go below cost, so nothing to clamp;
             # only a negative markup makes no sense.
@@ -1032,6 +1038,8 @@ class PromotionSerializer(serializers.ModelSerializer):
             "product_number",
             "category",
             "category_name",
+            "brand",
+            "brand_name",
             "active",
             "starts_at",
             "ends_at",

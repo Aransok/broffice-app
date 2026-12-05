@@ -3,7 +3,7 @@ import { apiClient } from './client'
 import type { Paginated } from './types'
 
 /** What's discounted — independent of who it's for, see `user` below. */
-export type PromotionScope = 'global' | 'category' | 'product'
+export type PromotionScope = 'global' | 'category' | 'product' | 'brand'
 /** percent: % off the shop price. flat: the final price itself.
  * cost_plus: % ON TOP of the owner's cost price (cost €2.00 + 10% = €2.20). */
 export type PromotionDiscountType = 'percent' | 'flat' | 'cost_plus'
@@ -30,6 +30,10 @@ export interface Promotion {
   category: string | null
   /** Read-only, populated alongside `category` for display (admin list). */
   category_name?: string | null
+  /** scope='brand': every product of this brand. */
+  brand: string | null
+  /** Read-only, populated alongside `brand` for display (admin list). */
+  brand_name?: string | null
   active: boolean
   starts_at: string | null
   ends_at: string | null
