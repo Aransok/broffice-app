@@ -25,7 +25,7 @@ jobs:
       - name: Run checks in python:3.12
         shell: powershell -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
-          docker run --rm -v "${PWD}/ci-backend-test:/src:ro" -v broffice-pip-cache:/root/.cache/pip --tmpfs /work:exec python:3.12 bash -c "tr -d '\r' < /src/scripts/ci-backend.sh | bash"
+          docker run --rm -v "${PWD}/ci-backend-test:/src:ro" -v broffice-pip-cache:/root/.cache/pip -v /work --memory 2g --cpus 2 python:3.12 bash -c "tr -d '\r' < /src/scripts/ci-backend.sh | bash"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   frontend-test:
@@ -44,7 +44,7 @@ jobs:
       - name: Run checks in node:22
         shell: powershell -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
-          docker run --rm -v "${PWD}/ci-frontend-test:/src:ro" -v broffice-npm-cache:/root/.npm --tmpfs /work:exec node:22 bash -c "tr -d '\r' < /src/scripts/ci-frontend.sh | bash"
+          docker run --rm -v "${PWD}/ci-frontend-test:/src:ro" -v broffice-npm-cache:/root/.npm -v /work --memory 2g --cpus 2 node:22 bash -c "tr -d '\r' < /src/scripts/ci-frontend.sh | bash"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 
