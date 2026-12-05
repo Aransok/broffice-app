@@ -28,7 +28,7 @@ import {
   usePromotions,
 } from '../../api/promotions'
 import type { ProductListItem } from '../../api/types'
-import { AdminBrandSelect } from '../../components/admin/AdminBrandSelect'
+import { AdminBrandSelect, BrandCategoryLimit } from '../../components/admin/AdminBrandSelect'
 import { AdminCategoryPicker } from '../../components/admin/AdminCategoryPicker'
 import { AdminProductPicker } from '../../components/admin/AdminProductPicker'
 import { AdminQuickPromotionButton } from '../../components/admin/AdminQuickPromotionButton'
@@ -665,7 +665,9 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
         scope: target,
         user: customerId,
         product: target === 'product' ? productId : null,
-        category: target === 'category' ? categoryId || null : null,
+        // Category also limits a brand promotion (that brand only in this
+        // category and its subcategories); empty = the whole brand.
+        category: target === 'category' || target === 'brand' ? categoryId || null : null,
         brand: target === 'brand' ? brandId || null : null,
         active,
       }
@@ -732,6 +734,9 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
         {target === 'brand' && (
           <div className="mb-2">
             <AdminBrandSelect value={brandId} onChange={setBrandId} className="w-full" />
+            <div className="mt-2">
+              <BrandCategoryLimit value={categoryId} onChange={setCategoryId} />
+            </div>
           </div>
         )}
 
@@ -838,7 +843,10 @@ function PromotionsTab({ customerId, customerName }: { customerId: number; custo
                     <span className="block text-xs text-slate-500">{promo.category_name}</span>
                   )}
                   {promo.scope === 'brand' && promo.brand_name && (
-                    <span className="block text-xs text-slate-500">Марка: {promo.brand_name}</span>
+                    <span className="block text-xs text-slate-500">
+                      Марка: {promo.brand_name}
+                      {promo.category_name && ` · само ${promo.category_name}`}
+                    </span>
                   )}
                   {promo.scope === 'product' && promo.product_name && (
                     <span className="block text-xs text-slate-500">

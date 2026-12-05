@@ -60,20 +60,31 @@ def promoted_products_q(promotions, user=None):
     for p in visible_promotions:
         if p.scope == Promotion.SCOPE_CATEGORY and p.category_id:
             category_ids |= get_descendant_category_ids(p.category)
-    brand_ids = {
-        p.brand_id
+    brand_ids = set()
+    # Brand promotions limited to a category (and its subcategories).
+    brand_in_category = [
+        Q(
+            brand_id=p.brand_id,
+            category_id__in=get_descendant_category_ids(p.category),
+        )
         for p in visible_promotions
-        if p.scope == Promotion.SCOPE_BRAND and p.brand_id
-    }
+        if p.scope == Promotion.SCOPE_BRAND and p.brand_id and p.category_id
+    ]
+    for p in visible_promotions:
+        if p.scope == Promotion.SCOPE_BRAND and p.brand_id and not p.category_id:
+            brand_ids.add(p.brand_id)
     has_global_promo = any(
         p.scope == Promotion.SCOPE_GLOBAL for p in visible_promotions
     )
-    if product_ids or category_ids or brand_ids:
-        return (
+    if product_ids or category_ids or brand_ids or brand_in_category:
+        q = (
             Q(id__in=product_ids)
             | Q(category_id__in=category_ids)
             | Q(brand_id__in=brand_ids)
         )
+        for brand_q in brand_in_category:
+            q |= brand_q
+        return q
     if has_global_promo:
         return Q()
     return None
@@ -91,7 +102,7 @@ def build_promo_category_descendant_map(promotions) -> dict:
     result: dict = {}
     for promo in promotions:
         if (
-            promo.scope == Promotion.SCOPE_CATEGORY
+            promo.scope in (Promotion.SCOPE_CATEGORY, Promotion.SCOPE_BRAND)
             and promo.category_id
             and promo.category_id not in result
         ):
@@ -107,7 +118,10 @@ def find_matching_promotions(product, user, promotions, category_descendant_map=
     is_authenticated = user is not None and getattr(user, "is_authenticated", False)
     matches = []
     for promo in promotions:
-        if promo.scope == Promotion.SCOPE_CATEGORY and promo.category_id:
+        if (
+            promo.scope in (Promotion.SCOPE_CATEGORY, Promotion.SCOPE_BRAND)
+            and promo.category_id
+        ):
             if category_descendant_map is not None:
                 descendant_ids = category_descendant_map.get(promo.category_id, set())
             else:
@@ -119,7 +133,7 @@ def find_matching_promotions(product, user, promotions, category_descendant_map=
             category_matches = False
         target_matches = (
             promo.scope == Promotion.SCOPE_GLOBAL
-            or category_matches
+            or (promo.scope == Promotion.SCOPE_CATEGORY and category_matches)
             or (
                 promo.scope == Promotion.SCOPE_PRODUCT
                 and promo.product_id == product.id
@@ -128,6 +142,9 @@ def find_matching_promotions(product, user, promotions, category_descendant_map=
                 promo.scope == Promotion.SCOPE_BRAND
                 and promo.brand_id is not None
                 and promo.brand_id == product.brand_id
+                # Optional category limit: that brand only in this category
+                # (and its subcategories).
+                and (promo.category_id is None or category_matches)
             )
         )
         if not target_matches:

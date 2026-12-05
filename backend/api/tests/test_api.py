@@ -4401,3 +4401,70 @@ def test_admin_creates_brand_promotion_and_brand_is_required(api_client, admin_u
     )
     assert created.status_code == 201, created.data
     assert created.data["brand_name"] == "Bic"
+
+
+@pytest.mark.django_db
+def test_brand_promotion_limited_to_a_category_and_its_subcategories(
+    api_client, admin_user
+):
+    from brands.models import Brand
+
+    bic = Brand.objects.create(external_id="bic2", slug="bic2", name="Bic")
+    mas = Brand.objects.create(external_id="mas2", slug="mas2", name="Mas")
+    office = Category.objects.create(external_id="office", slug="office", name="Office")
+    pens = Category.objects.create(
+        external_id="pens2", slug="pens2", name="Pens", parent=office
+    )
+    gel = Category.objects.create(
+        external_id="gel", slug="gel", name="Gel pens", parent=pens
+    )
+    lighters = Category.objects.create(
+        external_id="lighters", slug="lighters", name="Lighters", parent=office
+    )
+    for ext, category, brand in (
+        ("bic-pen", pens, bic),
+        ("bic-gel", gel, bic),
+        ("bic-lighter", lighters, bic),
+        ("mas-pen", pens, mas),
+    ):
+        Product.objects.create(
+            external_id=ext,
+            slug=ext,
+            name=ext,
+            category=category,
+            brand=brand,
+            client_price="10.00",
+        )
+
+    api_client.force_authenticate(user=admin_user)
+    created = api_client.post(
+        "/api/v1/admin/promotions/",
+        {
+            "name": "Bic pens -10%",
+            "discount_type": "percent",
+            "value": "10",
+            "scope": "brand",
+            "brand": str(bic.id),
+            "category": str(pens.id),
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    assert created.data["brand_name"] == "Bic"
+    assert created.data["category_name"] == "Pens"
+    api_client.force_authenticate(user=None)
+
+    by_id = {
+        p["external_id"]: p["promo_price_bgn"]
+        for p in api_client.get("/api/v1/products/").data["results"]
+    }
+    assert by_id["bic-pen"] == "9.00"
+    assert by_id["bic-gel"] == "9.00"  # subcategory of Pens
+    assert by_id["bic-lighter"] is None  # Bic, but not in Pens
+    assert by_id["mas-pen"] is None  # in Pens, but not Bic
+
+    on_promo = {
+        p["external_id"]
+        for p in api_client.get("/api/v1/products/?on_promotion=1").data["results"]
+    }
+    assert on_promo == {"bic-pen", "bic-gel"}
