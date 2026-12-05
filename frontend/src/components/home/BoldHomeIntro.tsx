@@ -5,9 +5,9 @@ import type { ProductListItem } from '../../api/types'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { Aurora } from '../bold/Aurora'
-import { Snowfall } from '../bold/Snowfall'
 import { Reveal } from '../bold/motion'
 import { ProductCard } from '../product/ProductCard'
+import { ChristmasBanner } from './ChristmasBanner'
 import { QuickOrderTable } from './QuickOrderTable'
 
 /** Top of the home page in the "BRoffice Bold" design: an aurora hero
@@ -32,68 +32,73 @@ function Hero() {
   const quickOrder = isEnabled('quick_order')
   return (
     <section className="grid gap-5 lg:grid-cols-12">
-      <div
-        className={`relative isolate flex min-h-[520px] flex-col justify-between gap-10 overflow-hidden rounded-[32px] bg-[image:var(--bold-hero-bg)] p-7 text-[var(--bold-hero-text)] sm:p-10 ${
-          quickOrder ? 'lg:col-span-7' : 'lg:col-span-12'
-        }`}
-      >
-        <Aurora />
-        {preset === 'bold_christmas' && <Snowfall variant="hero" />}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              'linear-gradient(var(--bold-hero-grid) 1px, transparent 1px), linear-gradient(90deg, var(--bold-hero-grid) 1px, transparent 1px)',
-            backgroundSize: '48px 48px',
-            maskImage: 'radial-gradient(ellipse at 30% 40%, black, transparent 70%)',
-          }}
+      {preset === 'bold_christmas' ? (
+        <ChristmasBanner
+          className={`self-center ${quickOrder ? 'lg:col-span-7' : 'lg:col-span-12'}`}
         />
-        <div className="relative flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--bold-hero-muted)]">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--color-buy)] opacity-75" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--color-buy)]" />
-          </span>
-          Офис консумативи · доставка в цяла България
-        </div>
-        <div className="relative flex flex-col gap-6">
-          <h1 className="display text-[2.8rem] leading-[0.92] sm:text-6xl lg:text-[5.2rem]">
-            <span className="bold-word block" style={{ animationDelay: '0ms' }}>
-              Офисът.
-            </span>
-            <span
-              className="bold-word block text-[var(--bold-hero-accent)]"
-              style={{ animationDelay: '140ms' }}
-            >
-              Зареден.
-            </span>
-          </h1>
-          <p
-            className="bold-word max-w-lg text-base leading-relaxed text-[var(--bold-hero-muted)] sm:text-lg"
-            style={{ animationDelay: '280ms' }}
-          >
-            Хартия, тонери, канцеларски материали и техника на фирмени цени. Търси по номер, име или
-            марка и поръчай за минута.
-          </p>
-        </div>
+      ) : (
         <div
-          className="bold-word relative flex flex-wrap gap-3"
-          style={{ animationDelay: '400ms' }}
+          className={`relative isolate flex min-h-[520px] flex-col justify-between gap-10 overflow-hidden rounded-[32px] bg-[image:var(--bold-hero-bg)] p-7 text-[var(--bold-hero-text)] sm:p-10 ${
+            quickOrder ? 'lg:col-span-7' : 'lg:col-span-12'
+          }`}
         >
-          <Link
-            to="/promotions"
-            className="bold-shine rounded-full bg-[var(--color-buy)] px-6 py-3.5 font-extrabold text-[var(--color-buy-ink)] transition hover:brightness-105"
+          <Aurora />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 -z-0 opacity-[0.07]"
+            style={{
+              backgroundImage:
+                'linear-gradient(var(--bold-hero-grid) 1px, transparent 1px), linear-gradient(90deg, var(--bold-hero-grid) 1px, transparent 1px)',
+              backgroundSize: '48px 48px',
+              maskImage: 'radial-gradient(ellipse at 30% 40%, black, transparent 70%)',
+            }}
+          />
+          <div className="relative flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--bold-hero-muted)]">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--color-buy)] opacity-75" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--color-buy)]" />
+            </span>
+            Офис консумативи · доставка в цяла България
+          </div>
+          <div className="relative flex flex-col gap-6">
+            <h1 className="display text-[2.8rem] leading-[0.92] sm:text-6xl lg:text-[5.2rem]">
+              <span className="bold-word block" style={{ animationDelay: '0ms' }}>
+                Офисът.
+              </span>
+              <span
+                className="bold-word block text-[var(--bold-hero-accent)]"
+                style={{ animationDelay: '140ms' }}
+              >
+                Зареден.
+              </span>
+            </h1>
+            <p
+              className="bold-word max-w-lg text-base leading-relaxed text-[var(--bold-hero-muted)] sm:text-lg"
+              style={{ animationDelay: '280ms' }}
+            >
+              Хартия, тонери, канцеларски материали и техника на фирмени цени. Търси по номер, име
+              или марка и поръчай за минута.
+            </p>
+          </div>
+          <div
+            className="bold-word relative flex flex-wrap gap-3"
+            style={{ animationDelay: '400ms' }}
           >
-            Промоции
-          </Link>
-          <Link
-            to={user ? '/account/orders' : '/register'}
-            className="rounded-full border border-current/30 bg-current/5 px-6 py-3.5 font-bold backdrop-blur transition hover:bg-current/10"
-          >
-            {user ? 'Моите поръчки' : 'Фирмен акаунт'}
-          </Link>
+            <Link
+              to="/promotions"
+              className="bold-shine rounded-full bg-[var(--color-buy)] px-6 py-3.5 font-extrabold text-[var(--color-buy-ink)] transition hover:brightness-105"
+            >
+              Промоции
+            </Link>
+            <Link
+              to={user ? '/account/orders' : '/register'}
+              className="rounded-full border border-current/30 bg-current/5 px-6 py-3.5 font-bold backdrop-blur transition hover:bg-current/10"
+            >
+              {user ? 'Моите поръчки' : 'Фирмен акаунт'}
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
 
       {quickOrder && (
         <Reveal delay={120} className="lg:col-span-5">
