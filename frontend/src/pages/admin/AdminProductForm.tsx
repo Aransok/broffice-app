@@ -7,7 +7,7 @@ import {
   uploadProductImages,
   useAdminProduct,
 } from '../../api/adminProducts'
-import { useCategories } from '../../api/categories'
+import { CategoryPathPicker } from '../../components/admin/CategoryPathPicker'
 import { getImageUrl } from '../../api/media'
 import type { ProductDetail } from '../../api/types'
 import { bgnToEur, eurToBgn } from '../../utils/currency'
@@ -113,7 +113,6 @@ function AdminProductFormFields({
   onCancel: () => void
   onCreated: (id: string) => void
 }) {
-  const { data: categories } = useCategories()
   const [form, setForm] = useState<AdminProductPayload>(() =>
     initialProduct ? formFromProduct(initialProduct) : emptyForm,
   )
@@ -232,18 +231,7 @@ function AdminProductFormFields({
         className="rounded-ui border border-slate-300 px-3 py-2"
       />
 
-      <select
-        value={form.category ?? ''}
-        onChange={(event) => update('category', event.target.value)}
-        className="rounded-ui border border-slate-300 px-3 py-2"
-      >
-        <option value="">Без категория</option>
-        {categories?.results.map((category) => (
-          <option key={category.id} value={category.id}>
-            {category.name}
-          </option>
-        ))}
-      </select>
+      <CategoryPathPicker value={form.category ?? ''} onChange={(id) => update('category', id)} />
 
       <div className="grid grid-cols-2 gap-3">
         <input
