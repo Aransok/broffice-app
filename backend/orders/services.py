@@ -1342,6 +1342,10 @@ def refresh_pigeon_express_tracking() -> int:
     return updated
 
 
+class UnpricedProductError(Exception):
+    """An order line names a product with no price (see sellable_q)."""
+
+
 @transaction.atomic
 def create_order(
     *,
@@ -1498,6 +1502,14 @@ def create_order(
             ).first()
         if not product:
             continue
+        if not get_base_price(product):
+            # Hidden from customers (pricing.services.sellable_q), but a
+            # stale cart or a direct API call could still send it; it would
+            # otherwise be ordered at 0,00.
+            raise UnpricedProductError(
+                f"Продуктът „{product.name}“ в момента няма цена и не може "
+                "да бъде поръчан. Махнете го от количката."
+            )
         qty = raw.get("quantity") or 1
 
         # The frontend never gets to name a price — it's always recomputed

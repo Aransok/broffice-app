@@ -60,6 +60,7 @@ const AdminChatPage = lazyPage(() => import('./pages/admin/AdminChatPage'), 'Adm
 const AdminCustomerDetailPage = lazyPage(() => import('./pages/admin/AdminCustomerDetailPage'), 'AdminCustomerDetailPage')
 const AdminCustomersPage = lazyPage(() => import('./pages/admin/AdminCustomersPage'), 'AdminCustomersPage')
 const AdminDesignsPage = lazyPage(() => import('./pages/admin/AdminDesignsPage'), 'AdminDesignsPage')
+const AdminBannersPage = lazyPage(() => import('./pages/admin/AdminBannersPage'), 'AdminBannersPage')
 const AdminDashboardPage = lazyPage(() => import('./pages/admin/AdminDashboardPage'), 'AdminDashboardPage')
 const AdminNotificationsPage = lazyPage(() => import('./pages/admin/AdminNotificationsPage'), 'AdminNotificationsPage')
 const AdminPigeonExpressPage = lazyPage(() => import('./pages/admin/AdminPigeonExpressPage'), 'AdminPigeonExpressPage')
@@ -138,6 +139,7 @@ export const router = createBrowserRouter([
       { path: 'chat', element: <AdminChatPage /> },
       { path: 'pigeon-express', element: <AdminPigeonExpressPage /> },
       { path: 'design', element: <AdminDesignsPage /> },
+      { path: 'banners', element: <AdminBannersPage /> },
       { path: 'backups', element: <AdminBackupsPage /> },
     ],
   },

@@ -31,7 +31,8 @@ export function getImageUrl(path: string | null | undefined): string | null {
     path.startsWith('products/') ||
     path.startsWith('categories/') ||
     path.startsWith('brands/') ||
-    path.startsWith('highlights/')
+    path.startsWith('highlights/') ||
+    path.startsWith('hero-banners/')
   ) {
     return `${apiOrigin}/media/${path}`
   }

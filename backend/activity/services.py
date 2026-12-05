@@ -1,5 +1,6 @@
 from django.db.models import F, Sum
 
+from pricing.services import sellable_q
 from products.models import Product
 
 from .models import ProductView
@@ -79,7 +80,7 @@ def get_recommended_products(user, *, exclude_product_id=None, limit=8):
     for category_id in top_category_ids:
         qs = (
             Product.objects.filter(
-                status=Product.STATUS_PUBLISHED, category_id=category_id
+                sellable_q(), status=Product.STATUS_PUBLISHED, category_id=category_id
             )
             .exclude(id__in=already_viewed_ids)
             .select_related("category", "brand")
@@ -113,7 +114,9 @@ def get_similar_products(product, *, limit=8):
     # get_recommended_products above.
     candidates = list(
         Product.objects.filter(
-            status=Product.STATUS_PUBLISHED, category_id=product.category_id
+            sellable_q(),
+            status=Product.STATUS_PUBLISHED,
+            category_id=product.category_id,
         )
         .exclude(id=product.id)
         .select_related("category", "brand")

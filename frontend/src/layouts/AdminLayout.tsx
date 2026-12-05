@@ -16,6 +16,7 @@ const NAV_ITEMS = [
   { to: '/admin/coupons', label: 'Купони', helpKey: 'купони' },
   { to: '/admin/pigeon-express', label: 'Pigeon Express', helpKey: 'pigeon express' },
   { to: '/admin/design', label: 'Дизайн', helpKey: 'дизайн' },
+  { to: '/admin/banners', label: 'Банери', helpKey: 'банери' },
   { to: '/admin/chat', label: 'Чат', helpKey: 'помощ' },
 ]
 

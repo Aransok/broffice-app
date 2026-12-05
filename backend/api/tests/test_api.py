@@ -1955,10 +1955,18 @@ def test_pigeon_express_quote_invalid_method(api_client):
 def test_search_multi_word_any_order(api_client):
     cat = Category.objects.create(external_id="chairs", slug="chairs", name="Столове")
     Product.objects.create(
-        external_id="s1", slug="office-chair", name="Работен офис стол", category=cat
+        external_id="s1",
+        slug="office-chair",
+        name="Работен офис стол",
+        category=cat,
+        price_bgn="99.00",
     )
     Product.objects.create(
-        external_id="s2", slug="other", name="Друг продукт", category=cat
+        external_id="s2",
+        slug="other",
+        name="Друг продукт",
+        category=cat,
+        price_bgn="5.00",
     )
 
     resp = api_client.get("/api/v1/search/", {"q": "стол офис"})
@@ -1977,12 +1985,21 @@ def test_search_ranks_name_matches_and_skips_description_only_matches(api_client
         name="текст маркер job",
         description="подходящ за копирна хартия",
         category=markers,
+        price_bgn="2.00",
     )
     Product.objects.create(
-        external_id="w1", slug="words", name="хартия цветна копирна", category=paper
+        external_id="w1",
+        slug="words",
+        name="хартия цветна копирна",
+        category=paper,
+        price_bgn="8.00",
     )
     Product.objects.create(
-        external_id="e1", slug="exact", name="копирна хартия а4", category=paper
+        external_id="e1",
+        slug="exact",
+        name="копирна хартия а4",
+        category=paper,
+        price_bgn="9.00",
     )
 
     resp = api_client.get("/api/v1/search/", {"q": "копирна хартия"})
@@ -2002,7 +2019,12 @@ def test_search_matches_brand_and_category(api_client):
     brand = Brand.objects.create(external_id="b1", slug="acme", name="Acme")
     cat = Category.objects.create(external_id="c1", slug="c1", name="TestCat")
     Product.objects.create(
-        external_id="p1", slug="acme-thing", name="Нещо", brand=brand, category=cat
+        external_id="p1",
+        slug="acme-thing",
+        name="Нещо",
+        brand=brand,
+        category=cat,
+        price_bgn="3.00",
     )
 
     resp = api_client.get("/api/v1/search/", {"q": "acme"})
@@ -4579,3 +4601,207 @@ def test_brand_promotion_limited_to_a_category_and_its_subcategories(
         for p in api_client.get("/api/v1/products/?on_promotion=1").data["results"]
     }
     assert on_promo == {"bic-pen", "bic-gel"}
+
+
+def _png_upload(name="banner.png", size=(800, 450)):
+    import io
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGB", size, (200, 30, 40)).save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+
+@pytest.mark.django_db
+def test_christmas_banner_is_migrated_in_as_the_active_hero_banner(api_client):
+    data = api_client.get("/api/v1/hero-banner/").json()["banner"]
+    assert data["image_path"] == "hero-banners/christmas-banner.jpg"
+    assert (data["width"], data["height"]) == (1672, 941)
+    assert [s["url"] for s in data["hotspots"]] == [
+        "/promotions",
+        "/promotions",
+        "/contact",
+        "/contact",
+    ]
+
+
+@pytest.mark.django_db
+def test_admin_uploads_activates_and_deletes_hero_banner(
+    api_client, admin_user, settings
+):
+    import os
+
+    from banners.models import HeroBanner
+
+    api_client.force_authenticate(user=admin_user)
+    created = api_client.post(
+        "/api/v1/admin/hero-banners/",
+        {"image": _png_upload(), "title": "Пролет"},
+        format="multipart",
+    )
+    assert created.status_code == 201, created.data
+    banner = created.data
+    assert (banner["width"], banner["height"]) == (800, 450)
+    assert banner["is_active"] is False
+    stored = os.path.join(settings.MEDIA_ROOT, banner["image_path"])
+    assert os.path.exists(stored)
+
+    updated = api_client.patch(
+        f"/api/v1/admin/hero-banners/{banner['id']}/",
+        {
+            "is_active": True,
+            "hotspots": [
+                {
+                    "left": 5,
+                    "top": 60,
+                    "width": 30,
+                    "height": 12,
+                    "url": "/promotions",
+                    "label": "Към промоциите",
+                }
+            ],
+        },
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    # Only one is shown: the migrated Christmas banner is switched off.
+    active_ids = HeroBanner.objects.filter(is_active=True).values_list("id", flat=True)
+    assert [str(i) for i in active_ids] == [str(updated.data["id"])]
+    api_client.force_authenticate(user=None)
+    public = api_client.get("/api/v1/hero-banner/").json()["banner"]
+    assert public["title"] == "Пролет"
+    assert public["hotspots"][0]["url"] == "/promotions"
+
+    api_client.force_authenticate(user=admin_user)
+    assert (
+        api_client.delete(f"/api/v1/admin/hero-banners/{banner['id']}/").status_code
+        == 204
+    )
+    assert not os.path.exists(stored)
+    api_client.force_authenticate(user=None)
+    # None active any more -> the storefront falls back to its default hero.
+    assert api_client.get("/api/v1/hero-banner/").json() == {"banner": None}
+
+
+@pytest.mark.django_db
+def test_hero_banner_upload_and_hotspots_are_validated(api_client, admin_user):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    api_client.force_authenticate(user=admin_user)
+    not_image = api_client.post(
+        "/api/v1/admin/hero-banners/",
+        {"image": SimpleUploadedFile("x.jpg", b"not an image", "image/jpeg")},
+        format="multipart",
+    )
+    assert not_image.status_code == 400
+
+    banner_id = api_client.post(
+        "/api/v1/admin/hero-banners/", {"image": _png_upload()}, format="multipart"
+    ).data["id"]
+    url = f"/api/v1/admin/hero-banners/{banner_id}/"
+    spot = {"left": 5, "top": 5, "width": 20, "height": 10, "label": "Купи"}
+    for bad in (
+        {**spot, "url": "javascript:alert(1)"},
+        {**spot, "url": "//evil.example"},
+        {**spot, "url": "/promotions", "left": 90, "width": 20},
+        {**spot, "url": "/promotions", "label": ""},
+    ):
+        resp = api_client.patch(url, {"hotspots": [bad]}, format="json")
+        assert resp.status_code == 400, bad
+    ok = api_client.patch(
+        url, {"hotspots": [{**spot, "url": "https://example.com/x"}]}, format="json"
+    )
+    assert ok.status_code == 200
+
+
+@pytest.mark.django_db
+def test_hero_banner_admin_endpoints_need_admin(api_client):
+    customer = User.objects.create_user(username="plain", password="pass12345")
+    api_client.force_authenticate(user=customer)
+    assert api_client.get("/api/v1/admin/hero-banners/").status_code == 403
+    assert (
+        api_client.post(
+            "/api/v1/admin/hero-banners/", {"image": _png_upload()}, format="multipart"
+        ).status_code
+        == 403
+    )
+
+
+@pytest.mark.django_db
+def test_products_without_a_price_are_hidden_from_customers(
+    api_client, admin_user, sample_product
+):
+    """A product with no price (null or 0) showed as 0,00 in the shop and
+    could be ordered for free. Customers no longer see it anywhere; the
+    admin product list still does (its "no price" filter is how it gets
+    fixed)."""
+    from promotions.models import Promotion
+
+    missing = Product.objects.create(
+        external_id="nop1",
+        slug="no-price",
+        name="Безценен продукт",
+        category=sample_product.category,
+        supplier_id="nop1",
+    )
+    zero = Product.objects.create(
+        external_id="nop2",
+        slug="zero-price",
+        name="Безценен нулев",
+        category=sample_product.category,
+        supplier_id="nop2",
+        price_bgn="0.00",
+        client_price="0.00",
+    )
+    sample_product.supplier_id = "sp1"
+    sample_product.save(update_fields=["supplier_id"])
+    hidden = {str(missing.id), str(zero.id)}
+    Promotion.objects.create(
+        name="Promo on a no-price product",
+        discount_type="percent",
+        value="10.00",
+        scope="product",
+        product=missing,
+    )
+
+    ids = {p["id"] for p in api_client.get("/api/v1/products/").data["results"]}
+    assert str(sample_product.id) in ids
+    assert not ids & hidden
+
+    assert api_client.get("/api/v1/products/no-price/").status_code == 404
+    assert api_client.get("/api/v1/products/zero-price/").status_code == 404
+
+    found = api_client.get("/api/v1/products/lookup/", {"codes": "sp1,nop1,nop2"}).data
+    assert found["sp1"] is not None
+    assert found.get("nop1") is None and found.get("nop2") is None
+
+    results = api_client.get("/api/v1/search/", {"q": "Безценен"}).data["results"]
+    assert results == []
+
+    sections = api_client.get("/api/v1/home-sections/").data
+    for key in ("new_products", "promotions", "best_sellers"):
+        assert not {p["id"] for p in sections[key]} & hidden
+
+    # An old cart or a direct API call can't order it at 0,00 either.
+    resp = api_client.post(
+        "/api/v1/orders/",
+        {
+            "customer_email": "buyer@example.com",
+            "items": [{"product_id": str(missing.id), "quantity": 1}],
+        },
+        format="json",
+    )
+    assert resp.status_code == 400
+    assert "няма цена" in resp.data["detail"]
+    assert not Order.objects.exists()
+
+    api_client.force_authenticate(user=admin_user)
+    resp = api_client.post(
+        "/api/v1/cart/items/", {"product_id": str(zero.id)}, format="json"
+    )
+    assert resp.status_code == 404
+
+    resp = api_client.get("/api/v1/admin/products/", {"zero_price": "1"})
+    assert {p["id"] for p in resp.data["results"]} == hidden
