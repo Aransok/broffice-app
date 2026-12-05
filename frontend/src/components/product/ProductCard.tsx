@@ -52,7 +52,7 @@ export function ProductCard({ product }: { product: ProductListItem }) {
   }
 
   return (
-    <div className="product-card flex flex-col overflow-hidden rounded-ui border border-slate-200 bg-surface transition hover:shadow-md">
+    <div className="product-card flex h-full flex-col overflow-hidden rounded-ui border border-slate-200 bg-surface transition hover:shadow-md">
       <Link to={`/product/${product.slug}`} className="group relative">
         <button
           type="button"
